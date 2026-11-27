@@ -1,0 +1,54 @@
+{% extends "journal/_layout.html" %}
+{% block title %}Svar att vidimera{% endblock %}
+{% block jbody %}
+<h1>Svar att vidimera</h1>
+<p class="muted">Inkomna slutliga och korrigerade svar som ska vidimeras. Avvikande svar, och svar
+där gränskontrollen inte kunde göras, visas först; därefter äldst först. Gränsen bedöms av
+dashboarden (vårdplanens mål, annars planens referensintervall). Vidimering kräver inloggning med
+andra faktor och görs av beställaren eller en läkare vid enheten.</p>
+
+<nav class="tabs row" aria-label="Listor">
+  <a class="button{% if wl.tab != 'mina' %} secondary{% endif %}" href="{{ url_for('vidimering.worklist', flik='mina') }}"
+     {% if wl.tab == 'mina' %}aria-current="page"{% endif %}>Mina</a>
+  <a class="button{% if wl.tab != 'enhet' %} secondary{% endif %}" href="{{ url_for('vidimering.worklist', flik='enhet') }}"
+     {% if wl.tab == 'enhet' %}aria-current="page"{% endif %}>Enhetens</a>
+</nav>
+
+{% if wl.sync and wl.sync.message %}<p class="flag">{{ wl.sync.message }}</p>{% endif %}
+{% if wl.read_only %}<p class="muted">Som systemadministratör ser du alla öppna uppgifter men kan inte vidimera (D5).</p>{% endif %}
+{% if wl.note %}<p class="muted">{{ wl.note }}</p>{% endif %}
+{% for msg, n in wl.hidden.items() %}
+<p class="flag">{{ n }} {{ 'svar' }} visas inte: {{ msg }}</p>
+{% endfor %}
+{% if wl.unrouted %}<p class="flag">{{ wl.unrouted }} svar saknar både beställare och vårdenhet i cdr1 och kan inte fördelas.</p>{% endif %}
+{% if not wl.names_complete %}<p class="muted">Patientregistret (eps) kunde inte ge alla namn; de visas som "namn okänt".</p>{% endif %}
+
+{% if wl.rows %}
+<table class="worklist">
+  <thead><tr><th>Patient</th><th>Svar</th><th>Gräns</th><th>Tid</th><th>Version</th><th>Ansvarig</th><th></th></tr></thead>
+  <tbody>
+  {% for r in wl.rows %}
+  <tr class="{% if r.limit.outside or r.limit.undetermined %}bad{% endif %}" id="task-{{ r.guid }}">
+    <td><a href="{{ url_for('journal.patient_page', patient_guid=r.patient_guid) }}">{{ r.patient_name }}</a></td>
+    <td>{{ r.term }} <span class="val">{{ r.value }}</span></td>
+    <td>{% if r.limit.outside %}<span class="badge bad">Avvikande</span> {% endif %}{{ r.limit.text }}
+        {% if r.limit.range %}<br><span class="muted">gräns {{ r.limit.range }}{% if r.limit.source %} ({{ r.limit.source }}{% if r.limit.plan %}, {{ r.limit.plan }}{% endif %}){% endif %}</span>{% endif %}</td>
+    <td>{{ r.effective or r.authored }}<br><span class="muted">inkom {{ r.authored }}</span></td>
+    <td>{{ r.version }}{% if r.corrected %} <span class="badge">korrigerat svar</span>{% endif %}</td>
+    <td>{{ r.owner }}</td>
+    <td>{% if r.may_vidimera and not wl.read_only %}
+      <form method="post" action="{{ url_for('vidimering.vidimera', patient_guid=r.patient_guid, task_guid=r.guid) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="flik" value="{{ wl.tab }}">
+        <button type="submit">Vidimera</button>
+      </form>
+    {% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">Inga svar att vidimera i den här listan.</p>
+{% endif %}
+<p><a href="{{ url_for('picker.select') }}">Till startsidan</a></p>
+{% endblock %}

@@ -18,6 +18,8 @@ safe against production at any time, including straight after a deploy.
     ips.pdhc      /api/v1/patients/<g>/blocks?active=true  spärr
                   /api/v1/patients/analysis-filter         consent
     gateway.pdhc  (configured; see the check)
+    (journal)     in-process: the on-behalf door and the dormant/active
+                  state of the journal moved from record.pdhc (#1064)
 
 ## Why a smoke here and not just the health page
 
@@ -346,6 +348,37 @@ def main(as_json: bool = False) -> int:
                                f"— a caller handling the documented type would "
                                f"not catch it")
             return False, "it RETURNED a verdict with ips unreachable"
+
+        # ---- #1064: the journal moved in from record.pdhc ----------------
+        # In-process (the app's own test client): no sibling is called and
+        # nothing is written — a refused request writes no audit row.
+
+        @check("journal: the on-behalf door refuses a junk key (403, not 404)")
+        def _():
+            c = app.test_client()
+            r = c.get(f"/api/v1/journal/patients/{NOBODY}/encounters",
+                      headers={"X-Source-Service": "record.pdhc",
+                               "X-Service-Key": "smoke-junk-key",
+                               "Authorization": "Bearer smoke-junk-bearer"})
+            return r.status_code == 403, f"{r.status_code}"
+
+        @check("journal: migrated (jrnl1064a) and its state is named")
+        def _():
+            from sqlalchemy import inspect
+
+            from app.journal.access import journal_active
+            from app.models import db
+            have = set(inspect(db.engine).get_table_names())
+            need = {"journal_provenance", "journal_task", "vidimering_cursor",
+                    "journal_cutover"}
+            if not need <= have:
+                return False, "MISSING tables: " + ", ".join(sorted(need - have))
+            if not cfg.get("DASHBOARD_JOURNAL_WRITE_KEY"):
+                key = "; DASHBOARD_JOURNAL_WRITE_KEY UNSET (writes refuse by name)"
+            else:
+                key = "; write key set"
+            return True, ("ACTIVE (journal_cutover row present)" if journal_active()
+                          else "DORMANT (no journal_cutover row: pages/API 503)") + key
 
     failed = [r for r in results if not r["ok"]]
     if as_json:

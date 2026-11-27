@@ -131,7 +131,15 @@ def record_link(blob: dict | None, guid: str) -> str:
         blob.get("user_type") == "professional" and any(
             isinstance(a, dict) and str(a.get("role") or "").lower() in RECORD_ROLES
             for a in blob.get("affiliations") or []))
-    return f"{base}/patient/{guid}" if ok else ""
+    if not ok:
+        return ""
+    # #1064: once the journal has moved here (a journal_cutover row exists),
+    # the link opens dashboard's OWN journal page; record.pdhc keeps the
+    # extract and links to it from there. While dormant it stays record's.
+    from app.journal.access import journal_active
+    if journal_active():
+        return f"/journal/patient/{guid}"
+    return f"{base}/patient/{guid}"
 
 
 REFUSALS = {

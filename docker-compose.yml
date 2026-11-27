@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-dashboard_pdhc_db}
       POSTGRES_USER: ${DB_USER:-dashboard}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
     ports:
       - "127.0.0.1:9026:5432"
     volumes:
@@ -22,12 +22,12 @@ services:
     container_name: dashboard_pdhc_app
     restart: unless-stopped
     env_file: .env
-    # DATABASE_URL via ${}-substitution from .env (gitignored) — NEVER hardcode
-    # the password in the repo. The deployed server compose carries the literal
-    # value; here it stays substituted so no secret lands in git. dashboard's
-    # .env has clean (unindented) keys, so substitution resolves correctly.
+    # DATABASE_URL via ${}-substitution from .env (gitignored, 600) — NEVER a
+    # literal password in a compose file, here or deployed (#843). `:?` makes
+    # compose REFUSE to start when DB_PASSWORD is missing, instead of silently
+    # falling back to a working default (#849, #1064).
     environment:
-      DATABASE_URL: postgresql+psycopg2://${DB_USER:-dashboard}:${DB_PASSWORD:-changeme}@db:5432/${DB_NAME:-dashboard_pdhc_db}
+      DATABASE_URL: postgresql+psycopg2://${DB_USER:-dashboard}:${DB_PASSWORD:?DB_PASSWORD must be set}@db:5432/${DB_NAME:-dashboard_pdhc_db}
     ports:
       - "127.0.0.1:9027:9027"
     depends_on:

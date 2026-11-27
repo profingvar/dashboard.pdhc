@@ -1,0 +1,117 @@
+{% extends "journal/_layout.html" %}
+{% block jtitle %}Journal{% endblock %}
+{% block jbody %}
+<h1>Journal</h1>
+<p class="muted access-line">Patient (plattforms-id) <code>{{ patient_guid }}</code> ·
+<a href="/dashboard/patients/{{ patient_guid }}">Patientens dashboard</a> ·
+<a href="{{ url_for('vidimering.worklist') }}">Svar att vidimera</a>{% if record_url %} ·
+<a href="{{ record_url }}/patient/{{ patient_guid }}">Utdrag och utlämnanden i record.pdhc</a>{% endif %}</p>
+<p class="muted access-line">Journal i dashboard.pdhc · åtkomst: {% if decision.code == 'su_admin' %}systemadministratör{% else %}{{ decision.role }} vid patientens vårdenhet{% endif %} (loggad)</p>
+
+<section class="card journal">
+  <h2>Vårdkontakter, anteckningar och medicinska beslut</h2>
+  <p class="muted">Innehållet lagras i journaldatabasen cdr1; varje signering, rättelse och makulering
+  registreras i journalen på en viss version. Inget skrivs över: alla versioner och händelser visas.
+  Signering, kontrasignering, rättelse och makulering kräver inloggning med andra faktor.</p>
+  {% if journal_error %}
+  <p class="refusal">{{ journal_error.message }}</p>
+  {% else %}
+    {% if journal.hidden %}
+    {% for msg, n in journal.hidden.items() %}
+    <p class="flag">{{ n }} {{ 'post' if n == 1 else 'poster' }} från andra vårdenheter visas inte: {{ msg }}</p>
+    {% endfor %}
+    {% endif %}
+    {% if journal.emergency %}<p class="flag">Nödöppning gäller: läsningen loggas som nödöppning.</p>{% endif %}
+    {% for enc in journal.encounters %}
+    <div class="encounter">
+      {% set p = enc %}{% include "journal/_journal_post.html" %}
+      <div class="notes">
+        {% for note in enc.notes %}{% set p = note %}{% include "journal/_journal_post.html" %}{% endfor %}
+        {% for d in enc.decisions %}{% set p = d %}{% include "journal/_journal_post.html" %}{% endfor %}
+        {% if trace.may_decide and enc.current and not enc.voided %}
+        {% include "journal/_decision_form.html" %}
+        {% endif %}
+        {% if enc.current and not enc.voided and record_url %}
+        <p class="eehrxf-enc"><a class="button secondary" href="{{ record_url }}/patient/{{ patient_guid }}/utskrivningsrapport/{{ enc.id }}">Utskrivningsrapport (EEHRxF) i record.pdhc</a></p>
+        {% endif %}
+        {% if actor.writes and enc.current and not enc.voided %}
+        <details class="action">
+          <summary>Ny anteckning på vårdkontakten</summary>
+          <form method="post" action="{{ url_for('journal.create_note', patient_guid=patient_guid, post_id=enc.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="block">Anteckning <textarea name="text" rows="5" required></textarea></label>
+            <button>Spara anteckning (osignerad)</button>
+          </form>
+        </details>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <p class="muted">Inga vårdkontakter är registrerade för patienten.</p>
+    {% endfor %}
+    {% for note in journal.orphan_notes %}{% set p = note %}{% include "journal/_journal_post.html" %}{% endfor %}
+  {% endif %}
+  {% if actor.writes %}
+  <details class="action">
+    <summary>Ny vårdkontakt</summary>
+    <form method="post" action="{{ url_for('journal.create_encounter', patient_guid=patient_guid) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Typ <select name="klass">{% for c, t in classes.items() %}<option value="{{ c }}">{{ t }}</option>{% endfor %}</select></label>
+      <label>Start <input type="datetime-local" name="start" required></label>
+      <label>Slut <input type="datetime-local" name="end"></label>
+      <label class="block">Kontaktorsak <textarea name="reason_text" rows="2"></textarea></label>
+      <button>Registrera vårdkontakt</button>
+    </form>
+  </details>
+  {% elif actor.su %}
+  <p class="muted">Som systemadministratör kan du läsa journalen och rätta eller makulera
+  poster (med andra faktor), men inte skapa, signera eller kontrasignera (D5).</p>
+  {% endif %}
+</section>
+
+<section class="card" id="vidimering">
+  <h2>Svar och vidimering</h2>
+  <p class="muted">Inkomna slutliga och korrigerade svar från cdr1 och deras vidimering. Varje version
+  av ett svar vidimeras för sig; ett korrigerat svar ger en ny uppgift.
+  <a href="{{ url_for('vidimering.worklist') }}">Till listan Svar att vidimera</a></p>
+  {% if vidimering_error %}
+  <p class="refusal">{{ vidimering_error.message }}</p>
+  {% elif vidimering %}
+    {% for msg, n in vidimering.hidden.items() %}<p class="flag">{{ n }} svar visas inte: {{ msg }}</p>{% endfor %}
+    {% if vidimering.tasks %}
+    <table>
+      <thead><tr><th>Svar</th><th>Version</th><th>Gräns</th><th>Inkom</th><th>Status</th><th>Beställning och beslut</th></tr></thead>
+      <tbody>
+      {% for v in vidimering.tasks %}{% set t = v.task %}
+      <tr class="{% if t.status == 'requested' and (v.limit.outside or v.limit.undetermined) %}bad{% elif t.status != 'requested' %}old{% endif %}">
+        <td>{{ v.term }} <span class="val">{{ v.value }}</span><br><code class="muted">{{ t.focus_ref }}</code></td>
+        <td>{{ t.focus_version }}{% if t.focus_version > 1 %} <span class="badge">korrigerat svar</span>{% endif %}</td>
+        <td>{{ v.limit.text }}{% if v.limit.range %}<br><span class="muted">gräns {{ v.limit.range }}</span>{% endif %}</td>
+        <td>{{ v.authored }}</td>
+        <td>{% if t.status == 'completed' and v.event %}
+              <strong>Vidimerad</strong> {{ v.completed }} av {{ v.event.agent_display or v.event.agent_user_guid }}
+              ({{ v.event.agent_role }}{% if v.event.second_factor_method %}, andra faktor {{ v.event.second_factor_method }}{% endif %})
+            {% elif t.status == 'cancelled' %}Avbruten: {{ v.reason }}
+            {% else %}Att vidimera
+              {% if actor.writes %}
+              <form method="post" action="{{ url_for('vidimering.vidimera', patient_guid=patient_guid, task_guid=t.guid) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="tillbaka" value="patient">
+                <button type="submit">Vidimera</button>
+              </form>
+              {% endif %}
+            {% endif %}</td>
+        <td>{% if t.service_request_guid %}Beställd i <code title="{{ t.service_request_guid }}">ServiceRequest/{{ t.service_request_guid[:8] }}</code><br>{% endif %}
+            {% for c in trace.cited_by.get(t.focus_ref, []) %}
+              <a href="#post-{{ c.id }}">Underlag för beslut</a> (beslutets version {{ c.version }}){% if c.voided %} <span class="badge bad">beslutet makulerat</span>{% endif %}<br>
+            {% else %}{% if t.status == 'completed' %}<span class="muted">inget beslut ännu</span>{% endif %}{% endfor %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Inga svar att vidimera har registrerats för patienten.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

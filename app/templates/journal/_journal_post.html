@@ -1,0 +1,162 @@
+{# One post (vårdkontakt or anteckning): every version, every event, actions. #}
+<article class="post-card{% if p.voided %} voided{% endif %}" id="post-{{ p.id }}">
+  <h3>{{ p.type_sv }}
+    {% if p.current %}<span class="badge">version {{ p.current.version }}</span>{% endif %}
+    {% if p.voided %}<span class="badge bad">{{ 'makulerad' if p.voided.activity == 'makulerad' else 'felregistrerad' }}</span>{% endif %}
+  </h3>
+  <p class="muted">Skriven vid {{ p.unit_name }} · id <code>{{ p.id }}</code></p>
+  {% if p.missing_in_cdr %}
+  <p class="refusal">Posten finns i journalens händelser men inte i journaldatabasen cdr1.</p>
+  {% endif %}
+
+  <table class="versions">
+    <thead><tr><th>Version</th><th>Innehåll</th><th>Status</th><th>Signering</th></tr></thead>
+    <tbody>
+    {% for v in p.versions %}
+    <tr class="{% if v.status == 'entered-in-error' %}bad{% endif %}{% if p.current and v.version != p.current.version %} old{% endif %}">
+      <td>{{ v.version }}{% if p.current and v.version == p.current.version %} <span class="muted">(aktuell)</span>{% endif %}</td>
+      <td>
+        {% if p.type == 'Encounter' %}<strong>{{ v.summary.klass_sv }}</strong>,
+          {{ v.summary.start|sv_time }}{% if v.summary.end %}–{{ v.summary.end|sv_time }}{% endif %}<br>{% endif %}
+        {% if p.kind == 'beslut' %}{% set d = v.summary %}
+          {% if d.description %}<strong>{{ d.description }}</strong><br>{% endif %}
+          <span class="posttext">{{ d.text }}</span>
+          {% if d.underlag %}<div class="underlag"><em>Underlag</em><ul>
+            {% for u in d.underlag %}{% set tk = trace.tasks.get(u.ref) %}
+            <li>{% if tk %}{{ tk.term }} <span class="val">{{ tk.value }}</span>
+                  {% if tk.task.status == 'completed' and tk.event %}<span class="muted">vidimerad av {{ tk.event.agent_display or tk.event.agent_user_guid }}</span>{% endif %}
+                  {% if tk.task.service_request_guid %}<span class="muted">· beställning <code title="{{ tk.task.service_request_guid }}">ServiceRequest/{{ tk.task.service_request_guid[:8] }}</code></span>{% endif %}
+                {% else %}{{ u.display or u.ref }}{% endif %}
+                <code class="muted">{{ u.ref }}</code>
+                {% if u.finding %}<br><span>Fynd: {{ u.finding }}</span>{% endif %}</li>
+            {% endfor %}</ul></div>{% endif %}
+          {% if d.problems %}<div><em>Diagnoser</em><ul>
+            {% for pr in d.problems %}<li>{{ pr.display }} <code class="muted" title="identifierare i {{ pr.cdr }}">Condition {{ (pr.guid or '')[:8] }} ({{ pr.cdr }})</code></li>{% endfor %}
+          </ul></div>{% endif %}
+          {% if d.info %}<div><em>Information till patienten:</em> <span class="posttext">{{ d.info }}</span></div>{% endif %}
+          {% if d.installning %}<div><em>Patientens inställning:</em> <span class="posttext">{{ d.installning }}</span></div>{% endif %}
+        {% else %}
+        <span class="posttext">{{ v.summary.text }}</span>
+        {% endif %}
+        {% if v.orphan %}<br><span class="flag">Versionen saknar händelse i journalen (skrivningen registrerades inte i record).</span>{% endif %}
+      </td>
+      <td>{{ v.status_sv }}</td>
+      <td>{{ v.signing }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <details class="events" open>
+    <summary>Händelser ({{ p.events|length }})</summary>
+    <table>
+      <thead><tr><th>Registrerad</th><th>Händelse</th><th>Version</th><th>Vem</th><th>Roll</th><th>Skäl</th><th>Andra faktor</th></tr></thead>
+      <tbody>
+      {% for e in p.events %}
+      <tr><td>{{ e.recorded_at|sv_time }}</td><td>{{ e.activity_sv }}</td><td>{{ e.target_version }}</td>
+          <td>{{ e.agent_display }}{% if e.agent_hsa_id %} <span class="muted">({{ e.agent_hsa_id }})</span>{% endif %}</td>
+          <td>{{ e.agent_role_sv }}, {{ e.unit_name }}</td><td>{{ e.reason or '' }}</td>
+          <td>{{ e.second_factor_method or '–' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+
+  {% if p.kind == 'beslut' %}
+  <div class="orders" id="orders-{{ p.id }}">
+    <em>Beställningar gjorda från beslutet</em>
+    {% set os = trace.orders.get(p.id, []) %}
+    {% if trace.orders_error %}<p class="flag">{{ trace.orders_error }}</p>{% endif %}
+    {% if os %}<ul>{% for o in os %}
+      <li>{{ o.title or 'Beställning' }} <code title="{{ o.guid }}">ServiceRequest/{{ (o.guid or '')[:8] }}</code>,
+          status {{ o.status }}{% if o.decision_version %}, grundad på beslutets version {{ o.decision_version }}{% endif %}{% if o.requester %}, beställd av {{ o.requester }}{% endif %}</li>
+    {% endfor %}</ul>{% elif not trace.orders_error %}<p class="muted">Inga beställningar.</p>{% endif %}
+    {% if trace.may_decide and p.current and not p.voided %}
+      {% if p.signed_current %}
+      <details class="action">
+        <summary>Ny beställning från beslutet</summary>
+        <form method="post" action="/journal/patient/{{ patient_guid }}/beslut/{{ p.id }}/bestall">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="version" value="{{ p.current.version }}">
+          {% if trace.plan_definitions %}
+          <label>Vad beställs <select name="plan_definition_guid" required>
+            {% for pd in trace.plan_definitions %}<option value="{{ pd.guid }}">{{ pd.title }}</option>{% endfor %}</select></label>
+          {% else %}
+          {% if trace.pd_error %}<p class="flag">{{ trace.pd_error }}</p>{% endif %}
+          <label>Beställningsmallens id (PlanDefinition) <input name="plan_definition_guid" required></label>
+          {% endif %}
+          <label class="block">Frågeställning (krävs) <input name="reason_text" required></label>
+          <label class="block">Kommentar <textarea name="notes" rows="2"></textarea></label>
+          <p class="muted">Beställningen skapas som utkast i request.pdhc med beslutets version {{ p.current.version }} som underlag och skickas därifrån.</p>
+          <button>Skapa beställning</button>
+        </form>
+      </details>
+      {% else %}
+      <p class="muted">Signera beslutet innan du beställer utifrån det.</p>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% set base = '/journal/patient/' ~ patient_guid ~ '/' ~ p.slug ~ '/' ~ p.id %}
+  {# #1057: a decision is signed by a läkare or an SU, never a sjuksköterska #}
+  {% set may_sign = (p.kind == 'beslut' and trace.may_decide) or (p.kind != 'beslut' and actor.writes) %}
+  {% if may_sign and p.current and not p.voided %}
+  <div class="actions">
+    <form method="post" action="{{ base }}/signera">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ p.current.version }}">
+      <button>Signera version {{ p.current.version }}</button>
+    </form>
+    {% if actor.role == 'doctor' %}
+    <form method="post" action="{{ base }}/kontrasignera">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ p.current.version }}">
+      <button>Kontrasignera version {{ p.current.version }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {# operator 2026-11-25: only the author or an SU corrects or voids; the
+     server enforces it (rules.AUTHOR_ONLY), this only hides the forms #}
+  {% if p.current and not p.voided and (actor.su or (actor.writes and actor.user_guid == p.author_guid)) %}
+  <details class="action">
+    <summary>Rätta (ny version)</summary>
+    <form method="post" action="{{ base }}/ratta">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ p.current.version }}">
+      {% if p.type == 'Encounter' %}
+        <label>Typ <select name="klass">{% for c, t in classes.items() %}<option value="{{ c }}"{% if c == p.current.summary.klass %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+        <label>Start <input type="datetime-local" name="start" value="{{ p.current.summary.start|local_input }}" required></label>
+        <label>Slut <input type="datetime-local" name="end" value="{{ p.current.summary.end|local_input }}"></label>
+        <label class="block">Kontaktorsak <textarea name="reason_text" rows="2">{{ p.current.summary.text }}</textarea></label>
+      {% elif p.kind == 'beslut' %}
+        <label class="block">Rubrik eller frågeställning <input name="description" value="{{ p.current.summary.description }}"></label>
+        <label class="block">Bedömning och beslut <textarea name="summary" rows="5" required>{{ p.current.summary.text }}</textarea></label>
+        <label class="block">Information till patienten <textarea name="information" rows="3">{{ p.current.summary.info }}</textarea></label>
+        <label class="block">Patientens inställning <textarea name="installning" rows="2">{{ p.current.summary.installning }}</textarea></label>
+        <p class="muted">Underlag och diagnoser ändras inte genom rättelse; nytt underlag är ett nytt beslut.</p>
+      {% else %}
+        <label class="block">Anteckning <textarea name="text" rows="5" required>{{ p.current.summary.text }}</textarea></label>
+      {% endif %}
+      <label class="block">Skäl till rättelsen (krävs) <input name="reason" required></label>
+      <button>Spara rättelse</button>
+    </form>
+  </details>
+  <details class="action">
+    <summary>Makulera eller markera som felregistrerad</summary>
+    <form method="post" action="{{ base }}/makulera">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ p.current.version }}">
+      <label class="block">Skäl till makuleringen (krävs) <input name="reason" required></label>
+      <button class="danger">Makulera</button>
+    </form>
+    <form method="post" action="{{ base }}/felregistrera">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ p.current.version }}">
+      <label class="block">Varför är posten felregistrerad (krävs) <input name="reason" required></label>
+      <button class="danger">Markera som felregistrerad</button>
+    </form>
+  </details>
+  {% endif %}
+</article>

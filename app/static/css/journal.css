@@ -1,0 +1,36 @@
+/* #1064: the journal's styles, moved from record.pdhc/app/static/record.css
+   and scoped under .journal-page so they never restyle the rest of the
+   dashboard. Colours come from dashboard's own tokens (pdhc.css). */
+.journal-page { --j-bad: #8a1c1c; --j-bad-bg: #fbeaea; --j-soft: #eef1f4; }
+.journal-page .pilot { font-size: .85rem; color: var(--text-muted); margin: 0 0 .5rem; }
+.journal-page h1 { font-size: 1.4rem; }
+.journal-page .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; margin: 12px 0; }
+.journal-page .badge { font-size: .75rem; font-weight: 600; background: var(--j-soft); border: 1px solid var(--border); border-radius: 10px; padding: 2px 8px; }
+.journal-page .badge.bad { background: var(--j-bad-bg); color: var(--j-bad); }
+.journal-page .muted { color: var(--text-muted); }
+.journal-page .refusal { color: var(--j-bad); font-weight: 600; }
+.journal-page .flag { color: var(--j-bad); font-size: .8rem; }
+.journal-page table { border-collapse: collapse; width: 100%; background: var(--card-bg); font-size: .9rem; }
+.journal-page th, .journal-page td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+.journal-page th { background: var(--j-soft); }
+.journal-page tr.bad td { background: var(--j-bad-bg); }
+.journal-page tr.old td { color: var(--text-muted); }
+.journal-page .val { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.journal-page .button, .journal-page button { display: inline-block; background: var(--primary); color: #fff; border: 0; border-radius: 4px; padding: 6px 12px; text-decoration: none; font-size: .95rem; cursor: pointer; }
+.journal-page .button.secondary { background: var(--j-soft); color: var(--text); border: 1px solid var(--border); }
+.journal-page button.danger { background: var(--j-bad); }
+.journal-page .journal .encounter { border-left: 3px solid var(--primary); padding-left: 10px; margin: 14px 0; }
+.journal-page .journal .notes { margin-left: 18px; }
+.journal-page .post-card { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin: 10px 0; background: var(--card-bg); }
+.journal-page .post-card.voided { background: var(--j-bad-bg); }
+.journal-page .post-card h3 { font-size: 1.05rem; margin: 4px 0; }
+.journal-page .posttext { white-space: pre-wrap; }
+.journal-page .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.journal-page details.action { margin: 6px 0; }
+.journal-page details.action form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
+.journal-page label.block { display: flex; flex-direction: column; width: 100%; }
+.journal-page label.block textarea, .journal-page label.block input { width: 100%; }
+.journal-page .tabs { margin: 10px 0; }
+.journal-page table.worklist form { margin: 0; }
+.journal-page .access-line { font-size: .85rem; margin: 4px 2px 8px; }
+@media (max-width: 700px) { .journal-page table { display: block; overflow-x: auto; } }

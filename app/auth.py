@@ -201,6 +201,20 @@ def has_invite_page_access(blob: Optional[dict]) -> bool:
     return bool(blob.get("is_su_admin")) or blob.get("user_type") == "professional"
 
 
+def _is_journal_path(path: str) -> bool:
+    """#1064: the journal (moved from record.pdhc) and its read API.
+
+    CARE-DELIVERY ONLY. The secondary-use basis that opens the patient
+    dashboard (`_is_patient_dashboard_path`) must NEVER open the journal, so
+    this is checked FIRST and admits only `has_care_delivery_access`. It is
+    the outer door: app/journal/access.py then applies record's D9 gate (the
+    role read from the affiliation at the PATIENT's unit) on every patient
+    route, which dashboard's own patient gate does not."""
+    return (path == "/journal" or path.startswith("/journal/")
+            or path.startswith("/api/v1/journal/")
+            or path.startswith("/api/v1/patient-extract/"))
+
+
 def _is_loggkontroll_path(path: str) -> bool:
     """#1045 loggkontroll."""
     return path == "/loggkontroll" or path.startswith("/loggkontroll/")
@@ -210,6 +224,9 @@ def _dashboard_access_allowed(path: str, blob: Optional[dict]) -> bool:
     """Route-aware gate (#463/D1): clinical routes need care-delivery
     access; the analyse engine's routes keep the analysis-phase gate until
     they relocate to analyse.pdhc."""
+    if _is_journal_path(path):
+        # #1064: before every other branch, so no wider rule can admit it.
+        return has_care_delivery_access(blob)
     if _is_invite_path(path):
         return has_invite_page_access(blob)
     if _is_loggkontroll_path(path):
@@ -329,8 +346,15 @@ KNOWN_SERVICES: dict[str, str] = {}
 #: Deliberately NOT KNOWN_SERVICES: that dict mints an organisation-blind
 #: service blob, and a key alone admits nobody here. Confined to GET under the
 #: listed path prefix. source -> (config var holding the key, path prefixes).
+#:
+#: #1064: record.pdhc also reads the JOURNAL here (its extract and EEHRxF
+#: exports, after the journal moved): /api/v1/journal/ and
+#: /api/v1/patient-extract/, GET only, same key + the person's bearer. Every
+#: route there applies the journal's D9 gate and spärr as that person.
+#: `/dashboard/record/` goes in #1064 step 6 (B12).
 ON_BEHALF_SERVICES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "record.pdhc": ("RECORD_DASHBOARD_KEY", ("/dashboard/record/",)),
+    "record.pdhc": ("RECORD_DASHBOARD_KEY", ("/dashboard/record/", "/api/v1/journal/",
+                                             "/api/v1/patient-extract/")),
 }
 
 

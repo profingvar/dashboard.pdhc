@@ -1,0 +1,8 @@
+{% extends "journal/_layout.html" %}
+{% block jtitle %}Åtkomst nekad{% endblock %}
+{% block jbody %}
+<h1>{% if decision.code == 'undetermined' or decision.code == 'audit_failed' %}Kunde inte kontrolleras{% else %}Åtkomst nekad{% endif %}</h1>
+<p class="refusal">{{ decision.message }}</p>
+<p class="muted">Kod: <code>{{ decision.code }}</code>. Försöket har loggats.</p>
+<p><a href="{{ url_for('picker.select') }}">Till patientvalet</a></p>
+{% endblock %}

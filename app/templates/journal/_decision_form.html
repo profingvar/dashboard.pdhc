@@ -1,0 +1,34 @@
+{# #1057: a new medical decision on vårdkontakten `enc`. Läkare vid patientens
+   vårdenhet eller SU (operatörsbeslut 2026-11-25); the server is the gate. #}
+<details class="action decision-form">
+  <summary>Nytt medicinskt beslut på vårdkontakten</summary>
+  <form method="post" action="{{ url_for('journal.create_decision', patient_guid=patient_guid, post_id=enc.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="block">Rubrik eller frågeställning <input name="description" maxlength="500"></label>
+    <label class="block">Bedömning och beslut (krävs) <textarea name="summary" rows="5" required></textarea></label>
+    <label>Tidpunkt för beslutet <input type="datetime-local" name="effective"></label>
+    <fieldset>
+      <legend>Underlag: vidimerade svar</legend>
+      {% for o in trace.options.results %}
+      <label class="block"><input type="checkbox" name="underlag" value="{{ o.ref }}">
+        {{ o.label }} <span class="muted">version {{ o.version }}{% if o.corrected %} (korrigerat svar){% endif %}, {{ o.vidimerad }}{% if o.service_request_guid %}, beställning {{ o.service_request_guid[:8] }}{% endif %}</span>
+        <code class="muted">{{ o.ref }}</code></label>
+      <label class="block indent">Fynd/tolkning av svaret (valfritt) <input name="fynd::{{ o.ref }}" maxlength="2000"></label>
+      {% else %}
+      <p class="muted">Inga vidimerade svar finns för patienten. Ett svar måste vidimeras innan det kan vara underlag.</p>
+      {% endfor %}
+    </fieldset>
+    <fieldset>
+      <legend>Underlag: andra journalposter</legend>
+      {% for o in trace.options.posts %}
+      <label class="block"><input type="checkbox" name="underlag" value="{{ o.ref }}"> {{ o.label }} <code class="muted">{{ o.ref }}</code></label>
+      {% else %}<p class="muted">Inga andra journalposter.</p>{% endfor %}
+    </fieldset>
+    <label class="block">Diagnoser (ICD-11-koder, en per rad – kodas och registreras av icd11.pdhc)
+      <textarea name="problem_codes" rows="2" placeholder="5A11"></textarea></label>
+    <label class="block">Information till patienten <textarea name="information" rows="3"></textarea></label>
+    <label class="block">Patientens inställning <textarea name="installning" rows="2"></textarea></label>
+    <p class="muted">Ett beslut ska ha spårbart underlag: minst ett vidimerat svar eller en journalpost, eller en diagnos.</p>
+    <button>Spara beslut (osignerat)</button>
+  </form>
+</details>

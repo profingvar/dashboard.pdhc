@@ -1,0 +1,7 @@
+{% extends "journal/_layout.html" %}
+{% block jtitle %}{{ title }}{% endblock %}
+{% block jbody %}
+<h1>{{ title }}</h1>
+<p>{{ text }}</p>
+<p><a href="{{ url_for('picker.select') }}">Till patientvalet</a></p>
+{% endblock %}

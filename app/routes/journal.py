@@ -1,0 +1,209 @@
+"""The journal's pages and write routes (#1064; moved from record.pdhc's
+routes/journal.py and the journal part of routes/views.py, #1055-#1057).
+
+  GET  /journal/patient/<g>                                     the journal page
+  POST /journal/patient/<g>/vardkontakt                         new vårdkontakt
+  POST /journal/patient/<g>/vardkontakt/<id>/anteckning         new note on it (D2)
+  POST /journal/patient/<g>/vardkontakt/<id>/beslut             new medical decision
+  POST /journal/patient/<g>/beslut/<id>/bestall                 draft order in request
+  POST /journal/patient/<g>/<vardkontakt|anteckning|beslut>/<id>/<signera|kontrasignera|
+                                              ratta|makulera|felregistrera>
+
+Every route: dormant until a journal_cutover row exists; the front door
+(app/auth._is_journal_path: care-delivery only); the D9 gate and the
+dashboard_audit rows (app/journal/access.patient_route). Every POST also
+checks CSRF (app/services/csrf.py) and writes `journal_attempt` BEFORE it
+runs and `journal_write` / `journal_refused` after.
+"""
+from __future__ import annotations
+
+import uuid
+
+from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+
+from app.journal import service
+from app.journal.access import patient_route
+from app.journal.models import ACTIVITY_SV
+from app.services.csrf import csrf_valid
+
+bp = Blueprint("journal", __name__)
+
+
+def _guid(raw: str):
+    try:
+        return str(uuid.UUID(str(raw)))
+    except (ValueError, TypeError):
+        return None
+
+
+def _refused(patient_guid: str, status: int, code: str, message: str):
+    g.audit_detail = dict(getattr(g, "audit_detail", None) or {}, refused=code)
+    return render_template("journal/journal_message.html", patient_guid=patient_guid,
+                           message=message, code=code), status
+
+
+def _done(patient_guid: str, ev, text: str):
+    g.audit_detail = dict(getattr(g, "audit_detail", None) or {},
+                          activity=ev.activity, target=ev.target_ref, event=ev.guid)
+    flash(text)
+    return redirect(url_for("journal.patient_page", patient_guid=patient_guid,
+                            _anchor=f"post-{ev.target_id}"), code=303)
+
+
+def _actor():
+    return service.actor_from(g.access_blob, g.access_decision)
+
+
+# ---------------------------------------------------------------- the page
+
+@bp.get("/journal/patient/<patient_guid>")
+@patient_route("open_journal")
+def patient_page(patient_guid):
+    actor = _actor()
+    jview, jerror = None, None
+    try:
+        jview = service.load(patient_guid, actor)
+    except service.JournalError as e:
+        jerror = e
+    except service.cdr.NotConfigured as e:
+        jerror = service.JournalError(503, "cdr_not_configured", e.message)
+    from app.vidimering import service as vidimering
+    vview, verror = None, None
+    try:
+        vview = vidimering.for_patient(patient_guid, actor)
+    except service.JournalError as e:
+        verror = e
+    trace = _trace(patient_guid, actor, jview, vview)
+    g.audit_detail = {}
+    if jview is not None:
+        g.audit_detail.update(decisions=len(jview.get("decisions") or []),
+                              journal_posts=jview["posts"],
+                              journal_hidden=jview.get("hidden_total", 0),
+                              journal_emergency=bool(jview.get("emergency")))
+    else:
+        g.audit_detail["journal"] = jerror.code
+    if vview is not None:
+        g.audit_detail["tasks_listed"] = len(vview["tasks"])
+    from flask import current_app
+    record_url = str(current_app.config.get("RECORD_URL") or "").rstrip("/")
+    return render_template("journal/patient.html", patient_guid=patient_guid,
+                           record_url=record_url,
+                           decision=g.access_decision, journal=jview, journal_error=jerror,
+                           actor=actor, classes=service.ENCOUNTER_CLASS,
+                           vidimering=vview, vidimering_error=verror, trace=trace)
+
+
+def _trace(patient_guid, actor, jview, vview) -> dict:
+    """#1057: traceability both ways, read from the stored resources.
+
+    decision -> underlag      its supportingInfo/finding refs (cdr1), each
+                              result joined to its vidimering task
+    decision -> orders        request's orders whose supportingInfo names it
+    result   -> decisions     the loaded decisions whose refs name that
+                              result VERSION
+    """
+    from app.journal import decision
+    decisions = (jview or {}).get("decisions") or []
+    tasks = {t["task"].focus_ref: t for t in (vview or {}).get("tasks") or []}
+    cited_by: dict = {}
+    for d in decisions:
+        for ref, ver in (d.get("cites") or {}).items():
+            cited_by.setdefault(ref, []).append({"id": d["id"], "version": ver,
+                                                 "voided": bool(d["voided"])})
+    out = {"may_decide": decision.may_decide(actor), "cited_by": cited_by, "tasks": tasks,
+           "orders": {}, "orders_error": "", "plan_definitions": [], "pd_error": "",
+           "options": {"results": [], "posts": []}}
+    if decisions:
+        o = decision.orders_citing_decisions(patient_guid)
+        out["orders"], out["orders_error"] = o.by_decision, o.error
+    if out["may_decide"] and jview is not None:
+        out["options"] = service.underlag_options(patient_guid, actor, jview, vview)
+        if any(d.get("signed_current") and not d["voided"] for d in decisions):
+            out["plan_definitions"], out["pd_error"] = decision.plan_definitions()
+    return out
+
+
+# ---------------------------------------------------------------- writes
+
+@bp.post("/journal/patient/<patient_guid>/vardkontakt")
+@patient_route("journal_create_encounter", write=True)
+def create_encounter(patient_guid):
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    try:
+        ev = service.create_encounter(patient_guid, _actor(), g.access_blob, request.form)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    return _done(patient_guid, ev, "Vårdkontakten är registrerad (version 1, osignerad).")
+
+
+@bp.post("/journal/patient/<patient_guid>/vardkontakt/<post_id>/anteckning")
+@patient_route("journal_create_note", write=True)
+def create_note(patient_guid, post_id):
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    pid = _guid(post_id)
+    if pid is None:
+        return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
+    try:
+        ev = service.create_note(patient_guid, _actor(), g.access_blob, pid, request.form)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    return _done(patient_guid, ev, "Anteckningen är registrerad (version 1, osignerad).")
+
+
+@bp.post("/journal/patient/<patient_guid>/vardkontakt/<post_id>/beslut")
+@patient_route("journal_create_decision", write=True)
+def create_decision(patient_guid, post_id):
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    pid = _guid(post_id)
+    if pid is None:
+        return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
+    try:
+        ev = service.create_decision(patient_guid, _actor(), g.access_blob, pid, request.form)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    return _done(patient_guid, ev, "Beslutet är registrerat (version 1, osignerat).")
+
+
+@bp.post("/journal/patient/<patient_guid>/beslut/<post_id>/bestall")
+@patient_route("journal_order_from_decision", write=True)
+def order_from_decision(patient_guid, post_id):
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    pid = _guid(post_id)
+    if pid is None:
+        return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
+    try:
+        sr = service.order_from_decision(patient_guid, _actor(), pid, request.form)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    g.audit_detail = dict(getattr(g, "audit_detail", None) or {}, decision=pid,
+                          service_request=sr.get("guid"))
+    flash(f"Beställningen är skapad som utkast i request.pdhc (id {str(sr.get('guid'))[:8]}) "
+          "med beslutet som underlag. Skicka den från request.pdhc.")
+    return redirect(url_for("journal.patient_page", patient_guid=patient_guid,
+                            _anchor=f"post-{pid}"), code=303)
+
+
+@bp.post("/journal/patient/<patient_guid>/<slug>/<post_id>/<action>")
+@patient_route("journal_action", write=True)
+def act(patient_guid, slug, post_id, action):
+    rtype = service.SLUGS.get(slug)
+    activity = service.ACTION_SLUGS.get(action)
+    pid = _guid(post_id)
+    g.audit_detail = {"activity": activity or action}
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    if rtype is None or activity is None or pid is None:
+        return _refused(patient_guid, 404, "no_post", "Okänd post eller åtgärd.")
+    try:
+        ev = service.act(patient_guid, _actor(), g.access_blob, rtype, pid, activity,
+                         request.form)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    return _done(patient_guid, ev,
+                 f"{ACTIVITY_SV[ev.activity]}: "
+                 f"{(service.KIND_SV.get(ev.post_kind) or service.TYPE_SV[rtype]).lower()} "
+                 f"version {ev.target_version}.")

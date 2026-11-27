@@ -460,6 +460,29 @@ shown and audited, so a sample can be reproduced.
 payload: period, view, seed, n_rows, basis, failed services; refusals with
 `outcome`. CSV cells starting with `= + - @` are prefixed with `'`.
 
+## Journalen (#1064, flyttad från record.pdhc, 2026-11-27)
+
+The journal (vårdkontakter, journal notes, medical decisions, signing, D4
+second factor) and the vidimering worklist moved here from record.pdhc. It is
+**dormant** until `flask journal-import --apply` writes the `journal_cutover`
+row: until then every journal page and API answers 503 `journal_dormant` and
+`flask sync-vidimering` refuses.
+
+| | |
+|---|---|
+| code | `app/journal/` (access = D9 gate, audit, cdr, decision, rules, second_factor, service, models, append_only, task_guard, transfer), `app/vidimering/`, `app/routes/journal.py`, `journal_api.py`, `vidimering.py` |
+| tables | `journal_provenance`, `journal_task`, `vidimering_cursor`, `journal_cutover` (migration `jrnl1064a`; same names, CHECKs and triggers as record) |
+| B6 | `dashboard_audit` is append-only in the database from `jrnl1064a` |
+| gate | front door `_is_journal_path` = care-delivery only (secondary use never opens it), then D9: SU, or doctor/nurse **at the patient's unit**; spärr per post via eps |
+| log | `dashboard_audit` event types `journal_read`, `journal_attempt`, `journal_write`, `journal_refused`; action/outcome/basis in `payload_snapshot` |
+| cdr1 | reads with `DASHBOARD_PDHC_SERVICE_KEY`; writes through `/api/v1/record` with `DASHBOARD_JOURNAL_WRITE_KEY` (new; unset = writes refuse by name) |
+| limits (D7) | `app/dashboard/limit_verdict.observation_limit`, ONE implementation shared by `/dashboard/record/observations/<id>/limit` and the vidimering worklist (in process) |
+| API for record | GET only, record's `RECORD_DASHBOARD_KEY` + the person's bearer: `/api/v1/journal/patients/<g>/{encounters, encounters/<id>/export, vidimeringar?ref=, provenance, tasks}`, `/api/v1/patient-extract/<g>` |
+| transfer | `app/journal_transfer.py` byte-identical with record's (sha256 pinned in both test suites); `flask journal-import FILE [--apply --expect P,T,C]`, `flask journal-digest` |
+
+The FHIR canonical URLs stay `https://record.pdhc.se/fhir/...` (B3: names,
+not addresses). Plan: `plans/journal_to_dashboard/plan.md`.
+
 ## Running locally
 ```
 ./start.sh

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{# #1064: the journal's pages (moved from record.pdhc) inside dashboard's frame.
+   record.css came along as static/css/journal.css, scoped under .journal-page. #}
+{% block title %}{% block jtitle %}Journal{% endblock %} – dashboard{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/journal.css') }}">{% endblock %}
+{% block h1 %}{% endblock %}
+{% block content %}
+<div class="journal-page" lang="sv">
+<p class="pilot">PILOT – syntetiska patienter (nivå A). Journalen flyttade hit från record.pdhc (#1064);
+utdrag och exporter tas fortfarande i record.pdhc.</p>
+{% block jbody %}{% endblock %}
+</div>
+{% endblock %}

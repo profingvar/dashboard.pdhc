@@ -982,3 +982,53 @@ assertions updated for the fifth source).
 **Deploy:** after rc11 and after record (rec0005discl). Plain `--build`, no
 migration. Until record is deployed, loggkontroll names record as refusing or
 not answering; the rest of the page is unchanged.
+
+## 2026-11-27 — #1064 step 3+4: the journal moves in from record.pdhc, DORMANT (LOCAL, not deployed)
+
+**Result: 1478 passed, 13 skipped** (was 1137 passed, 13 skipped; +341). The
+Postgres module ran on a throw-away local Postgres 16 (not skipped).
+
+Plan: `plans/journal_to_dashboard/plan.md` steps 3 and 4, decisions B1-B12
+approved 2026-11-27.
+
+- `app/journal/`, `app/vidimering/`, routes `journal.py` (pages + writes under
+  `/journal/...`), `vidimering.py` (`/journal/vidimering`, `sync-vidimering`),
+  `journal_api.py` (record's read API, GET only). Ported from record with the
+  same table names, GUIDs, CHECKs and triggers; messages say `(dashboard.pdhc)`.
+- Migration `jrnl1064a` (down `drop0719cache01`): the three tables in their
+  final record form + `journal_cutover`; append-only on `dashboard_audit` (B6).
+  `downgrade()` only while all four tables are empty (tested on Postgres).
+- DORMANT until a `journal_cutover` row: pages/API 503 `journal_dormant`,
+  `sync-vidimering` refuses (so no stray cursor can collide with the imported).
+- Gate: `_is_journal_path` first in `_dashboard_access_allowed` (care-delivery
+  only); then record's D9 (role at the PATIENT's unit), spärr via eps.
+- Limit verdict lifted out of the route into `app/dashboard/limit_verdict.py`
+  (one implementation, D7); vidimering asks it in process.
+- `record_link` (loggkontroll + patient dashboard): record.pdhc while dormant,
+  `/journal/patient/<g>` once active.
+- Step 4: `app/journal_transfer.py` (byte-identical with record's, sha256
+  pinned), `flask journal-import` (dry run default; `--apply --expect P,T,C`
+  one transaction, digest recomputed from the DB, cutover written last,
+  idempotent), `flask journal-digest`. Cross-repo round trip runs record's real
+  `journal-export` in record's venv.
+- compose: `${DB_PASSWORD:-changeme}` -> `${DB_PASSWORD:?...}` (lines 9, 30);
+  the stale "deployed compose carries the literal" comment removed.
+- smoke_siblings: two in-process journal checks (junk key 403; tables present,
+  state named DORMANT/ACTIVE).
+- Mutation controls (each made its test fail): front door removed; journal
+  always active; on-behalf method check removed; D9 role read at any unit;
+  downgrade guard removed; dashboard_audit trigger not installed; DB digest
+  check removed; clash check removed; dry run commits; canonical time not UTC.
+- Found while porting: SQLite stores a tz-aware datetime by DROPPING the
+  offset without converting (09:00+01:00 reads back as 09:00). Production is
+  Postgres on both sides (timestamptz converts; tested), so only the seed was
+  changed to UTC. And flask_migrate's `upgrade()` disables existing loggers
+  (alembic fileConfig) — the PG module restores them, or later caplog tests
+  see nothing.
+- New env key: `DASHBOARD_JOURNAL_WRITE_KEY` (operator, rc15). No other.
+- NOT verified: that the DEPLOYED dashboard `.env` holds `DB_PASSWORD` (the
+  `:?` refuses to start otherwise) — check before the `--build`; second factor
+  arriving in dashboard's SSO blob (R6) — needs a real login.
+
+**Deploy:** after cdr1/2/3 step 1 and the rc15 key. `--build`, then
+`flask db upgrade` by hand -> `jrnl1064a`. Stays dormant until step 5.

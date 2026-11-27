@@ -181,6 +181,16 @@ def create_app(config=None):
     # door admits nobody; record then shows "gränskontroll ej tillgänglig".
     app.config.setdefault("RECORD_DASHBOARD_KEY",
                           (os.environ.get("RECORD_DASHBOARD_KEY") or "").strip())
+    # #1064: the journal moved here from record.pdhc. Its WRITE key on cdr1's
+    # /api/v1/record door — its own key, never DASHBOARD_PDHC_SERVICE_KEY, so
+    # a leaked read key cannot write (operator script rc15, step 2). Unset =
+    # every journal write refuses BY NAME (app/journal/cdr.NotConfigured).
+    app.config.setdefault("DASHBOARD_JOURNAL_WRITE_KEY",
+                          (os.environ.get("DASHBOARD_JOURNAL_WRITE_KEY") or "").strip())
+    # feed events read per worklist load (the cron run takes --batch). 200 in
+    # code; no .env line needed.
+    app.config.setdefault("VIDIMERING_SYNC_BATCH",
+                          int(os.environ.get("VIDIMERING_SYNC_BATCH") or 200))
     # #974 (Phase 6 step 22) — the SYNTHETIC fixture layer, for tests, the
     # e2e run and local development. Opt-in only, and `install` RAISES unless
     # AUTH_MODE=off, so fixture data can never be served behind a real login.
@@ -232,6 +242,26 @@ def create_app(config=None):
     from app.routes.loggkontroll import bp as loggkontroll_bp
     app.register_blueprint(loggkontroll_bp)
     register_metadata(app)
+
+    # #1064 — the journal (moved from record.pdhc): pages, writes, the
+    # vidimering worklist and the read API record.pdhc uses for disclosures.
+    # Dormant until a journal_cutover row exists (app/journal/access.py).
+    from app.journal import models as _journal_models  # noqa: F401 - tables + guards
+    from app.routes.journal import bp as journal_bp
+    from app.routes.journal_api import bp as journal_api_bp
+    from app.routes.vidimering import bp as vidimering_bp
+    from app.routes.vidimering import register_cli as register_vidimering_cli
+    from app.journal.transfer import register_cli as register_transfer_cli
+    app.register_blueprint(journal_bp)
+    app.register_blueprint(journal_api_bp)
+    app.register_blueprint(vidimering_bp)
+    register_vidimering_cli(app)
+    register_transfer_cli(app)
+    from app.journal.service import local_input, sv_time
+    from app.services.csrf import csrf_token as _csrf_token
+    app.jinja_env.filters.setdefault("sv_time", sv_time)
+    app.jinja_env.filters.setdefault("local_input", local_input)
+    app.jinja_env.globals.setdefault("csrf_token", _csrf_token)
 
     # Audit view (#215). (The cache-scrub route + cache-sweep CLI were
     # removed with the ObservationCache surface — #471 item 1.)
