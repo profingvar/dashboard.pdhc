@@ -1032,3 +1032,6 @@ approved 2026-11-27.
 
 **Deploy:** after cdr1/2/3 step 1 and the rc15 key. `--build`, then
 `flask db upgrade` by hand -> `jrnl1064a`. Stays dormant until step 5.
+
+## #1064 step 3 deployed 2026-11-27 (dormant)
+- 3d123fb overlay dash1064 (38 files, image :pre1064), pg_dump pre1064_20261127T223332Z.sql, `flask db upgrade` -> jrnl1064a. Four tables empty, no journal_cutover row; sync-vidimering refuses by name. Smokes green.
