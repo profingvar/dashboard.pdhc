@@ -71,6 +71,19 @@ class FakeResponse:
         return copy.deepcopy(self._body)
 
 
+#: sso.pdhc's SEED_ROLES as GET /api/registry/roles returns them (to_dict)
+SSO_SEED_ROLES = tuple(
+    {"guid": f"00000000-0000-4000-8000-00000000000{i}", "code": c, "display_name": d,
+     "zone": z, "permitted_phases": []}
+    for i, (c, d, z) in enumerate((
+        ("doctor", "Doctor", "care"), ("local_quality_assured", "Local quality-assured",
+                                       "analysis"),
+        ("nurse", "Nurse", "care"), ("other_analysis", "Other analysis phase", "analysis"),
+        ("other_care", "Other care professional", "care"),
+        ("quality_registry_reporter", "Quality registry reporter", "analysis"),
+        ("researcher", "Researcher", "analysis"))))
+
+
 class FakeServices:
     """eps `/clinics` for the D9 gate. Any other URL is a test bug."""
 
@@ -78,9 +91,18 @@ class FakeServices:
         self.patient_units = [UNIT_A]
         self.eps_clinics_status = 200
         self.calls: list = []
+        # #1065 C3: sso's role register (GET /api/registry/roles), as sso seeds it
+        self.sso_roles = [dict(r) for r in SSO_SEED_ROLES]
+        self.sso_status = 200
 
     def __call__(self, url, headers=None, params=None, timeout=None, allow_redirects=True):
         self.calls.append((url, dict(headers or {})))
+        if url == "https://sso.test/api/registry/roles":
+            if self.sso_status != 200:
+                return FakeResponse(self.sso_status, {"error": "x"})
+            assert (headers or {}).get("Authorization") == f"Bearer {BEARER}"
+            assert "X-SSO-Client-Secret" not in (headers or {})
+            return FakeResponse(200, self.sso_roles)
         if url.startswith("https://eps.test/") and url.endswith("/clinics"):
             if self.eps_clinics_status != 200:
                 return FakeResponse(self.eps_clinics_status, {"error": "x"})

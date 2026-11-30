@@ -1078,3 +1078,29 @@ approved 2026-11-27.
 - Deploy: `--build`, `flask db upgrade` -> jrnl1065a. No env, no cron.
 - NOT verified: a real iPad dictation pass; the inbox with a real eps (rosters,
   care-access-check) and a real request careplan list.
+
+## #1065 C1, C3, C7 — the three remaining items (2026-11-30, local)
+- C1: `GET/POST /journal/patient/<g>/vardplan` — an ongoing vårdkontakt or a
+  new one in the same step (`service.create_vardplan_with_encounter`; every
+  check that needs no write runs first). A note failing after the encounter
+  was created raises `EncounterCreatedNoteFailed`, which names the encounter;
+  the log row carries `encounter_created`. Per-encounter routes kept.
+- C3: `app/journal/address_roles.py` reads sso's EXISTING
+  `GET /api/registry/roles` with the person's bearer (no sso change, no key);
+  care zone only; cache 300 s per worker; fail-safe to the three seed roles by
+  name, logged, retried after 30 s. New roles: inbox only (D9 unchanged).
+- C7: `user_preference` + `POST /journal/inkorg/startsida`, audited
+  (`inbox_start_page`, attempt before the change).
+- Migration `jrnl1065b` (PG only): role varchar(16)->(64) in journal_recipient
+  and inbox_event; ck_jrcpt_role pinned list -> shape; user_preference.
+  jrnl1065a now imports RECIPIENT_CHECKS_1065A (identical to what it built).
+- Tests: test_journal_1065_c1_c3_c7.py (34) + 7 new PG cases in
+  test_journal_postgres_1065.py; three head assertions now say jrnl1065b.
+  Suite 1517 -> 1559 passed, 13 skipped. Mutation controls, each failed its
+  tests: partial not named, plan checked after the encounter, encounter fields
+  not prechecked, my_addresses pinned to three, no zone filter, empty fallback,
+  no cache, model CHECK pinned, start-page choice ignored, attempt audit
+  unchecked, läkare may toggle, choice outlives the last address.
+- Deploy: `--build`, `flask db upgrade` -> jrnl1065b. No env, no cron.
+- NOT verified: sso's real /api/registry/roles answering dashboard's bearer
+  over the network (only the fake); a real cdr1 failing between the two writes.

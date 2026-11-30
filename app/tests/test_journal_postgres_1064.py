@@ -121,8 +121,8 @@ def _insert(conn, d):
 
 def test_migrations_reach_head_on_postgres(migrated):
     with migrated.connect() as c:
-        # #1065: jrnl1065a (care-plan notes, the inbox) is the head now
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "jrnl1065a"
+        # #1065: jrnl1065b (address roles from sso, the start-page choice) is the head now
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "jrnl1065b"
 
 
 @pytest.mark.parametrize("sql", [
@@ -421,7 +421,7 @@ def test_postgres_downgrade_runs_only_while_the_journal_is_empty(pg):
     with eng.connect() as c:
         assert c.execute(text("SELECT count(*) FROM journal_provenance")).scalar() == 1
         # the refused downgrade rolled back as a whole: still at the head
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "jrnl1065a"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "jrnl1065b"
     eng.dispose()
 
 

@@ -55,6 +55,7 @@
     {% for note in journal.orphan_notes %}{% set p = note %}{% include "journal/_journal_post.html" %}{% endfor %}
   {% endif %}
   {% if actor.writes %}
+  <p><a class="button secondary" href="{{ url_for('journal.vardplan_form_any', patient_guid=patient_guid) }}">Ny vårdplansnotering (på pågående eller ny vårdkontakt)</a></p>
   <details class="action">
     <summary>Ny vårdkontakt</summary>
     <form method="post" action="{{ url_for('journal.create_encounter', patient_guid=patient_guid) }}">

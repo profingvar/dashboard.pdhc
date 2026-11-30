@@ -502,6 +502,18 @@ Plan: `plans/journal_to_dashboard/plan.md` §8 (C1–C7 approved).
 
 No new env keys, no cron, no change in cdr, sso or request.
 
+### C1, C3, C7 (2026-11-30, second pass)
+
+| | |
+|---|---|
+| C1 encounter in the same step | `GET /journal/patient/<g>/vardplan[?vardkontakt=<id>]` (also reached from an encounter, which is then preselected): radio choice of the patient's ONGOING encounters (in-progress, not voided, spärr per reader via `service.load`) or **Ny vårdkontakt** with class/start/end/reason. `POST /journal/patient/<g>/vardplan` with `vardkontakt=<id>` writes on it; `vardkontakt=ny` runs `service.create_vardplan_with_encounter`: role, D4, text, addresses, encounter fields and the care plan (request) are all checked BEFORE anything is written, then `create_encounter` (spärr, cdr1 through the door, its own `skapad` event), then the note. The per-encounter POST is unchanged |
+| C1 atomicity | cdr1 has no transaction across two resources, so an encounter is NOT rolled back if the note then fails. `EncounterCreatedNoteFailed` names it: "Vårdkontakten registrerades (id …, version 1, osignerad), men vårdplansnoteringen sparades inte: … finns kvar", page heading "Åtgärden gjordes bara delvis"; the route's `journal_refused` row carries `encounter_created`, `encounter_event`, `note_refused`. No address is stored without its note |
+| C3 address roles | `app/journal/address_roles.py`: sso's role register, `GET {SSO_BASE_URL}/api/registry/roles` (existing endpoint, `@require_auth`), with THE PERSON'S BEARER — no service key, no client pair. Zone `care` only; codes must match `^[a-z][a-z0-9_]{0,63}$`. Labels: the three seed roles keep läkare / sjuksköterska / övrig vårdpersonal; another role shows sso's `display_name`. Cached per app (per worker) 300 s; FAILS SAFE to the three seed roles by name with a WARNING log (sso down, non-200, not a list, no care role, no bearer), failure cached 30 s. A new role gets inbox notifications only: the journal still opens for läkare/sjuksköterska (D9) |
+| C7 optional start page | `user_preference(user_guid, inbox_start, updated_at)`; `POST /journal/inkorg/startsida` (CSRF, `inbox_start=1|0`) from the inbox page, for a person with an address who is not läkare/sjuksköterska (those: 409, always the inbox; SU: 403). Logged as `inbox_start_page`: an attempt row BEFORE the change (none stored = nothing changed, 503), then served/denied with `{inbox_start, before}`. `/` honours the choice only while the person still has an address |
+| migration | `jrnl1065b` (Postgres only): `role` in `journal_recipient` and `inbox_event` varchar(16) -> varchar(64); `ck_jrcpt_role` from `role IN ('doctor','nurse','other_care')` to the shape `role = lower(role) AND length(role) BETWEEN 1 AND 64 AND role NOT LIKE '% %' AND role <> 'su_admin'`; `user_preference`. jrnl1065a keeps building its deployed CHECK (`RECIPIENT_CHECKS_1065A`). Downgrade refused while an address or mark carries a role outside the three |
+
+Still no new env key, no cron, no change in sso, cdr or request.
+
 ## Running locally
 ```
 ./start.sh

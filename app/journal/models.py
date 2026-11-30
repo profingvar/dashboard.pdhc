@@ -426,22 +426,33 @@ class JournalCutover(db.Model):
 
 # ---------------------------------------------------------------- #1065 inbox
 
-#: The functional addresses: sso's role register, zone "care"
-#: (sso.pdhc/app/src/models/role.py) — @läkare, @sjuksköterska, @övrig
-#: vårdpersonal. A new care role in sso (C3) is added here too.
+#: The three care roles sso seeds (sso.pdhc/app/src/models/role.py) —
+#: @läkare, @sjuksköterska, @övrig vårdpersonal. Since #1065 C3 the address
+#: roles are READ from sso's register (app/journal/address_roles.py); these
+#: three are its fail-safe list and the Swedish names of the seed roles.
 ADDRESS_ROLES = ("doctor", "nurse", "other_care")
 ADDRESS_SV = {"doctor": "läkare", "nurse": "sjuksköterska", "other_care": "övrig vårdpersonal"}
 INBOX_EVENTS = ("read", "acknowledged")
 INBOX_EVENT_SV = {"read": "läst", "acknowledged": "kvitterad"}
 
+#: ck_jrcpt_role as jrnl1065a created it (the three roles, pinned)
+RECIPIENT_ROLE_1065A = f"role IN {_sql_in(ADDRESS_ROLES)}"
+#: since jrnl1065b (C3): any care-role CODE from sso's register — lower-case,
+#: 1-64 characters, no space, never the SU pseudo-role. Portable (Postgres and
+#: SQLite); the app checks the exact shape (address_roles.CODE_RE) and that
+#: the role is a care role in sso's register before it writes.
+RECIPIENT_ROLE_V2 = ("role = lower(role) AND length(role) BETWEEN 1 AND 64 "
+                     "AND role NOT LIKE '% %' AND role <> 'su_admin'")
 RECIPIENT_CHECKS = (
-    ("ck_jrcpt_role", f"role IN {_sql_in(ADDRESS_ROLES)}"),
+    ("ck_jrcpt_role", RECIPIENT_ROLE_V2),
     ("ck_jrcpt_post_versioned",
      "post_version >= 1 AND post_ref = post_type || '/' || post_id "
      "|| '/_history/' || CAST(post_version AS VARCHAR)"),
     # C4 (operator 2026-11-30): only the unit the note is written at
     ("ck_jrcpt_own_unit", "care_unit_guid = sender_unit_guid"),
 )
+#: the CHECKs jrnl1065a created (deployed 2026-11-30)
+RECIPIENT_CHECKS_1065A = (("ck_jrcpt_role", RECIPIENT_ROLE_1065A),) + RECIPIENT_CHECKS[1:]
 INBOX_EVENT_CHECKS = (
     ("ck_inbox_event", f"event IN {_sql_in(INBOX_EVENTS)}"),
 )
@@ -468,7 +479,7 @@ class JournalRecipient(db.Model):
     encounter_guid = db.Column(db.String(36), nullable=True)
     care_unit_guid = db.Column(db.String(36), nullable=False, index=True)
     care_unit_name = db.Column(db.String(256), nullable=True)
-    role = db.Column(db.String(16), nullable=False, index=True)
+    role = db.Column(db.String(64), nullable=False, index=True)    # widened by jrnl1065b
     sender_user_guid = db.Column(db.String(128), nullable=False)
     sender_display = db.Column(db.String(256), nullable=True)
     sender_role = db.Column(db.String(16), nullable=False)
@@ -495,11 +506,24 @@ class InboxEvent(db.Model):
     event = db.Column(db.String(16), nullable=False)
     #: the affiliation the person acted under
     care_unit_guid = db.Column(db.String(36), nullable=False)
-    role = db.Column(db.String(16), nullable=False)
+    role = db.Column(db.String(64), nullable=False)                 # widened by jrnl1065b
     session_id = db.Column(db.String(128), nullable=True)
 
 
 append_only.install([JournalRecipient, InboxEvent])
+
+
+class UserPreference(db.Model):
+    """A person's own settings in dashboard (#1065, C7). Today one: whether
+    the inbox is their START PAGE. For läkare and sjuksköterska it always is;
+    for another care role it is this choice, made on the inbox page. A
+    setting, not a record: updated in place, and every change is logged in
+    dashboard_audit (action `inbox_start_page`)."""
+    __tablename__ = "user_preference"
+    user_guid = db.Column(db.String(128), primary_key=True)
+    inbox_start = db.Column(db.Boolean, nullable=False, default=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=_now, onupdate=_now,
+                           nullable=False)
 
 
 #: B6: dashboard_audit is append-only too — the journal's write log lands

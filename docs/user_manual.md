@@ -304,26 +304,34 @@ användarens id.
 
 ## 7d. Vårdplansnotering och inkorg (#1065)
 
-**Vårdplansnotering.** I journalen, under en vårdkontakt: **Ny vårdplansnotering
-på vårdkontakten**. Välj en av patientens aktiva vårdplaner (hämtas från
-request.pdhc) och skriv noteringen. Du kan diktera med enhetens egen diktering
+**Vårdplansnotering.** I journalen: **Ny vårdplansnotering** (eller under en
+vårdkontakt: **Ny vårdplansnotering på vårdkontakten**). Välj en pågående
+vårdkontakt, eller **Ny vårdkontakt** – då registreras vårdkontakten i samma
+steg. Om vårdkontakten registrerades men noteringen sedan inte kunde sparas
+säger sidan det ("Åtgärden gjordes bara delvis") och anger vilken vårdkontakt
+som finns kvar; skriv noteringen på den eller makulera den. Välj en av
+patientens aktiva vårdplaner (hämtas från request.pdhc) och skriv noteringen. Du kan diktera med enhetens egen diktering
 (mikrofonen på tangentbordet på iPad, iPhone eller Mac); sidan spelar inte in
 något ljud. Noteringen sparas osignerad och signeras med andra faktor som andra
 anteckningar. Läkare och sjuksköterskor vid patientens vårdenhet kan skriva
 den.
 
 **Kopia till en funktionsadress.** När du skriver en anteckning eller en
-vårdplansnotering kan du kryssa i @läkare, @sjuksköterska eller @övrig
-vårdpersonal. Kopian går till alla med den rollen vid den vårdenhet där du
-skriver. Det är en avisering, inte en uppgift.
+vårdplansnotering kan du kryssa i @läkare, @sjuksköterska, @övrig
+vårdpersonal eller en annan vårdroll som finns i sso:s rollregister. Kopian
+går till alla med den rollen vid den vårdenhet där du skriver. Det är en
+avisering, inte en uppgift. Om sso inte svarar visas de tre grundrollerna.
 
 **Inkorgen** (länken **Inkorg** överst; startsidan för läkare och
 sjuksköterskor). Här står poster som adresserats till dina roller: patient,
 avsändare, tid och adress – aldrig själva texten. **Öppna i journalen** visar
 posten (och markerar den som läst). Du kan också **Markera som läst** eller
 **Kvittera**. Poster som spärrats för dig, eller där spärrkontrollen inte
-kunde göras, visas inte men räknas. Som övrig vårdpersonal ser du kopiorna och
-kan kvittera dem, men journalen öppnas av läkare och sjuksköterskor.
+kunde göras, visas inte men räknas. Som övrig vårdpersonal (eller annan
+vårdroll) ser du kopiorna och kan kvittera dem, men journalen öppnas av läkare
+och sjuksköterskor. Du kan själv välja inkorgen som startsida med knappen
+**Använd inkorgen som startsida** på inkorgssidan (och ångra med **Sluta
+använda inkorgen som startsida**); valet loggas.
 
 ## 8. Getting help
 - Runtime logs: `results/<timestamp>_results/app.log` (local) or

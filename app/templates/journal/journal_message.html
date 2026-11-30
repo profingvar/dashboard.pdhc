@@ -1,9 +1,9 @@
 {% extends "journal/_layout.html" %}
 {% block title %}Journal{% endblock %}
 {% block jbody %}
-<h1>Åtgärden gjordes inte</h1>
+<h1>{% if partial %}Åtgärden gjordes bara delvis{% else %}Åtgärden gjordes inte{% endif %}</h1>
 <p class="refusal">{{ message }}</p>
-<p class="muted">Kod: <code>{{ code }}</code>. Försöket har loggats.</p>
+<p class="muted">Kod: <code>{{ code }}</code>. {% if partial %}Det som gjordes och det som inte gjordes har loggats.{% else %}Försöket har loggats.{% endif %}</p>
 <p><a href="{{ url_for('journal.patient_page', patient_guid=patient_guid) }}">Tillbaka till journalen</a>
 {% if worklist %} · <a href="{{ url_for('vidimering.worklist') }}">Tillbaka till Svar att vidimera</a>{% endif %}</p>
 {% endblock %}

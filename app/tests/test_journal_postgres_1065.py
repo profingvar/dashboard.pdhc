@@ -72,7 +72,10 @@ def test_postgres_the_inbox_tables_are_append_only(migrated):
 
 
 @pytest.mark.parametrize("over,match", [
-    ({"role": "chef"}, "ck_jrcpt_role"),
+    # since jrnl1065b the CHECK is a shape (C3), not the three seed roles
+    ({"role": "Chef Läkare"}, "ck_jrcpt_role"),
+    ({"role": "su_admin"}, "ck_jrcpt_role"),
+    ({"role": ""}, "ck_jrcpt_role"),
     ({"care_unit_guid": "bbbbbbbb-0000-4000-8000-00000000000b"}, "ck_jrcpt_own_unit"),
     ({"post_ref": "ClinicalImpression/p1/_history/2"}, "ck_jrcpt_post_versioned"),
 ])
@@ -119,5 +122,66 @@ def test_postgres_jrnl1065a_downgrades_only_without_care_plan_notes(pg):
         with pytest.raises(SystemExit):
             downgrade(revision="jrnl1064a")
     with eng.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "jrnl1065a"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "jrnl1065b"
+    eng.dispose()
+
+
+# ================================================================ jrnl1065b (C3, C7)
+
+@pytest.mark.parametrize("role", ["physiotherapist", "underskoterska", "a" * 64])
+def test_postgres_an_address_may_name_any_care_role_from_sso(migrated, role):
+    """C3: a care role an SU adds in sso's register can be addressed; the
+    pinned ('doctor','nurse','other_care') of jrnl1065a would refuse it."""
+    with migrated.begin() as c:
+        g = _recipient(c, role=role, post_ref=f"ClinicalImpression/{role[:8]}/_history/1",
+                       post_id=role[:8])
+        c.execute(text("INSERT INTO inbox_event (guid, user_guid, recipient_guid, post_ref, "
+                       "patient_guid, event, care_unit_guid, role) VALUES (:e, 'f1', :g, "
+                       ":ref, :p, 'read', :u, :r)"),
+                  {"e": str(uuid.uuid4()), "g": g, "p": PATIENT, "u": UNIT_A, "r": role,
+                   "ref": f"ClinicalImpression/{role[:8]}/_history/1"})
+
+
+def test_postgres_a_role_longer_than_sso_codes_is_refused(migrated):
+    with migrated.connect() as c:
+        with pytest.raises(Exception, match="(?i)too long|ck_jrcpt_role"):
+            with c.begin():
+                _recipient(c, role="a" * 65)
+
+
+def test_postgres_user_preference_is_a_plain_setting(migrated):
+    with migrated.begin() as c:
+        c.execute(text("INSERT INTO user_preference (user_guid, inbox_start) "
+                       "VALUES ('f1', true)"))
+        c.execute(text("UPDATE user_preference SET inbox_start = false WHERE user_guid='f1'"))
+        assert c.execute(text("SELECT inbox_start FROM user_preference WHERE user_guid='f1'")
+                         ).scalar() is False
+
+
+def test_postgres_jrnl1065b_downgrades_only_without_new_roles(pg):
+    from flask_migrate import downgrade, upgrade
+    url = pg("dash_1065b_down")
+    app = _app(url)
+    eng = create_engine(url)
+    with app.app_context():
+        upgrade()
+    with eng.begin() as c:
+        _recipient(c)                                         # a seed role: no obstacle
+    with app.app_context():
+        downgrade(revision="jrnl1065a")
+    with eng.connect() as c:
+        con = c.execute(text("SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                             "WHERE conname='ck_jrcpt_role'")).scalar()
+        assert "other_care" in con                            # the pinned form is back
+        assert c.execute(text("SELECT to_regclass('user_preference')")).scalar() is None
+    with app.app_context():
+        upgrade()
+    with eng.begin() as c:
+        _recipient(c, role="physiotherapist", post_ref="ClinicalImpression/p2/_history/1",
+                   post_id="p2")
+    with app.app_context():
+        with pytest.raises(SystemExit):
+            downgrade(revision="jrnl1065a")
+    with eng.connect() as c:
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "jrnl1065b"
     eng.dispose()

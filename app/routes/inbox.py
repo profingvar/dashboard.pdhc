@@ -6,6 +6,9 @@
                                           the journal page (D9, spärr, PDL log)
   POST /journal/inkorg/<recipient>/las       mark read      (CSRF)
   POST /journal/inkorg/<recipient>/kvittera  acknowledge    (CSRF)
+  POST /journal/inkorg/startsida          C7: the inbox as my start page,
+                                          on/off, for a care role other than
+                                          läkare/sjuksköterska (CSRF, logged)
 
 Under /journal/, so the front door is the journal's: care delivery only
 (app/auth._is_journal_path); record.pdhc's on-behalf key reaches none of it.
@@ -57,8 +60,10 @@ def inbox_page():
     box = inbox.load(blob)
     if not _list_audit(blob, box, "inbox_list"):
         return render_template("journal/message.html", title="Inkorg", text=MSG_AUDIT), 503
+    start = {"fixed": inbox.inbox_start_fixed(blob), "may_choose": inbox.may_choose_start(blob),
+             "chosen": inbox.chosen_start(blob)}
     resp = current_app.make_response(render_template(
-        "journal/inbox.html", box=box, who=user_label(blob), su=is_su(blob)))
+        "journal/inbox.html", box=box, who=user_label(blob), su=is_su(blob), start=start))
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -121,3 +126,32 @@ def mark(recipient, what):
                                text=err.message), err.status
     flash("Markerad som läst." if event == "read" else "Kvitterad.")
     return redirect(url_for("inbox.inbox_page", _anchor=f"r-{r.guid}"), code=303)
+
+
+@bp.post("/journal/inkorg/startsida")
+def start_page():
+    """C7: a care role other than läkare/sjuksköterska makes the inbox their
+    start page, or stops. Logged like a write: an attempt row BEFORE the
+    change (nothing is changed if it cannot be stored), the outcome after."""
+    if not journal_active():
+        return dormant_response()
+    if not csrf_valid():
+        return render_template("journal/message.html", title="Inkorg",
+                               text="Formuläret har gått ut. Ladda om sidan."), 400
+    blob = g.access_blob
+    on = request.form.get("inbox_start") == "1"
+    if not audit.write(None, "inbox_start_page", "attempt", 0, _basis(blob),
+                       {"inbox_start": on}, write=True):
+        return render_template("journal/message.html", title="Inkorg", text=(
+            "Ändringen kunde inte loggas och gjordes därför inte. Försök igen.")), 503
+    try:
+        before = inbox.set_inbox_start(blob, on)
+    except inbox.InboxError as e:
+        audit.write(None, "inbox_start_page", "denied", e.status, _basis(blob),
+                    {"inbox_start": on, "refused": e.code}, write=True)
+        return render_template("journal/message.html", title="Inkorg",
+                               text=e.message), e.status
+    audit.write(None, "inbox_start_page", "served", 200, _basis(blob),
+                {"inbox_start": on, "before": before}, write=True)
+    flash("Inkorgen är nu din startsida." if on else "Inkorgen är inte längre din startsida.")
+    return redirect(url_for("inbox.inbox_page"), code=303)

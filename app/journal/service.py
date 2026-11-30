@@ -33,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.journal.access import CARE_ROLES, affiliations, is_su, user_label
 from app.journal import care_access, cdr, decision, rules, second_factor, vardplan
-from app.journal.models import (ACTIVITY_SV, ADDRESS_ROLES, ADDRESS_SV, REASON_REQUIRED, ROLE_SV,
+from app.journal.models import (ACTIVITY_SV, REASON_REQUIRED, ROLE_SV,
                                 JournalEvent, JournalRecipient, db)
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -369,11 +369,12 @@ def load(patient: str, actor: Actor) -> dict:
             else:
                 (enc["notes"] if enc else out["orphan_notes"]).append(view)
     # #1065: who each post was addressed to (functional addresses)
+    from app.journal import address_roles
     ids = [i for (_t, i) in views]
     addr: dict = {}
     if ids:
         for rc in JournalRecipient.query.filter(JournalRecipient.post_id.in_(ids)).all():
-            addr.setdefault(rc.post_id, []).append("@" + ADDRESS_SV.get(rc.role, rc.role))
+            addr.setdefault(rc.post_id, []).append("@" + address_roles.label(rc.role))
     for (_t, i), (view, _p) in views.items():
         view["addresses"] = addr.get(i, [])
     out["encounters"].sort(key=lambda v: ((v["current"] or {}).get("summary", {}).get("start")
@@ -574,16 +575,21 @@ def _rule_post(post: dict, versions: list[dict]) -> dict:
 
 
 def addresses_of(form) -> tuple:
-    """#1065: the functional addresses chosen in a note form — roles from
-    sso's care zone, at the unit the note is written at (C4: no other
-    unit). An unknown role is refused, never dropped silently."""
+    """#1065: the functional addresses chosen in a note form — the care roles
+    in sso's role register (C3, app/journal/address_roles.py), at the unit
+    the note is written at (C4: no other unit). An unknown role is refused,
+    never dropped silently."""
+    from app.journal import address_roles
     chosen = [str(r).strip() for r in form.getlist("adress")] if hasattr(form, "getlist") \
         else list(form.get("adress") or [])
-    bad = [r for r in chosen if r not in ADDRESS_ROLES]
+    if not chosen:
+        return ()
+    reg = address_roles.register()
+    bad = [r for r in chosen if r not in reg.codes]
     if bad:
         raise JournalError(400, "form", "Okänd adress: " + ", ".join(bad) + ". Välj bland "
-                           + ", ".join("@" + ADDRESS_SV[r] for r in ADDRESS_ROLES) + ".")
-    return tuple(r for r in ADDRESS_ROLES if r in chosen)
+                           + ", ".join("@" + sv for _c, sv in reg.roles) + ".")
+    return tuple(c for c in reg.codes if c in chosen)
 
 
 def create_note(patient: str, actor: Actor, blob: dict, encounter_id: str, form) -> JournalEvent:
@@ -603,11 +609,21 @@ def create_note(patient: str, actor: Actor, blob: dict, encounter_id: str, form)
                    addresses=addresses)
 
 
+def _chosen_plan(form, patient: str) -> dict:
+    try:
+        return vardplan.chosen_plan(form, patient)
+    except ValueError as e:
+        raise JournalError(400, "care_plan", str(e))
+    except LookupError as e:
+        raise JournalError(503, "request_unavailable", str(e))
+
+
 def create_vardplan(patient: str, actor: Actor, blob: dict, encounter_id: str,
-                    form) -> JournalEvent:
+                    form, *, plan: Optional[dict] = None) -> JournalEvent:
     """#1065 step 8: a care-plan note on a vårdkontakt (C1). The same checks
     as a note, plus: the chosen care plan must be one of the patient's ACTIVE
-    CarePlans in request.pdhc, re-read now with the person's bearer."""
+    CarePlans in request.pdhc, re-read now with the person's bearer (`plan`:
+    already re-read by the caller, create_vardplan_with_encounter)."""
     _require_writer(actor)
     sf = _second_factor(blob, "skapad")
     text = _text_of(form, "text", required=True, label="vårdplansnoteringen")
@@ -618,17 +634,78 @@ def create_vardplan(patient: str, actor: Actor, blob: dict, encounter_id: str,
     if r:
         raise JournalError(r.status, r.code, r.message.replace("anteckningar",
                                                                "vårdplansnoteringar"))
-    try:
-        plan = vardplan.chosen_plan(form, patient)
-    except ValueError as e:
-        raise JournalError(400, "care_plan", str(e))
-    except LookupError as e:
-        raise JournalError(503, "request_unavailable", str(e))
+    if plan is None:
+        plan = _chosen_plan(form, patient)
     body = vardplan.body(note_body(patient, actor, encounter=encounter_id, text=text), plan)
     w = _cdr_write(cdr.create, "ClinicalImpression", body, actor=actor)
     return _record(patient, actor, activity="skapad", rtype="ClinicalImpression", rid=w.id,
                    version=w.version, encounter=encounter_id, reason=None, sf=sf,
                    post_kind=vardplan.KIND, addresses=addresses)
+
+
+class EncounterCreatedNoteFailed(JournalError):
+    """C1: the vårdkontakt was created in the same step as a care-plan note,
+    and then the NOTE failed. The two are separate writes to cdr1 (the record
+    door has no transaction across resources), so the encounter is NOT rolled
+    back: it stays as an unsigned version 1 with its own journal_provenance
+    row (and the route's log row names it), and the person is told so by name
+    — never left to find an unexplained vårdkontakt in the journal."""
+
+    def __init__(self, encounter: JournalEvent, cause: JournalError):
+        self.encounter, self.cause = encounter, cause
+        super().__init__(cause.status, "vardplan_failed_after_encounter", (
+            f"Vårdkontakten registrerades (id {encounter.target_id[:8]}, version 1, osignerad), "
+            f"men vårdplansnoteringen sparades inte: {cause.message} Vårdkontakten finns kvar i "
+            "journalen; skriv vårdplansnoteringen på den, eller makulera den om den inte "
+            "behövs."))
+
+
+def create_vardplan_with_encounter(patient: str, actor: Actor, blob: dict,
+                                   form) -> tuple[JournalEvent, JournalEvent]:
+    """#1065 C1: a NEW vårdkontakt and a care-plan note on it, in one step, so
+    a care-plan note is never blocked by a missing encounter.
+
+    Everything that can be refused WITHOUT writing is checked first — role
+    (D5), second factor (D4), the note's text and addresses, the encounter's
+    fields, the care plan (re-read from request) — so an ordinary refusal
+    leaves no encounter behind. Then the encounter is created exactly as
+    create_encounter does (spärr, cdr1 through the door, its own event), then
+    the note on it. If the NOTE fails after that, EncounterCreatedNoteFailed
+    names the encounter that remains. Returns (encounter event, note event)."""
+    _require_writer(actor)
+    _second_factor(blob, "skapad")
+    _text_of(form, "text", required=True, label="vårdplansnoteringen")
+    addresses_of(form)
+    fields = _encounter_fields(form)
+    encounter_body(patient, actor, **fields)          # class and times, refused by name
+    plan = _chosen_plan(form, patient)
+    enc = create_encounter(patient, actor, blob, form)
+    try:
+        note = create_vardplan(patient, actor, blob, enc.target_id, form, plan=plan)
+    except JournalError as e:
+        raise EncounterCreatedNoteFailed(enc, e)
+    return enc, note
+
+
+def ongoing_encounters(patient: str, actor: Actor, include: Optional[str] = None) -> list[dict]:
+    """C1: the vårdkontakter offered for a care-plan note: those still going
+    on (in-progress, not voided), as shown on the journal page — so spärr per
+    reader applies — plus `include` (the one the person came from) if it is
+    visible and not voided. Newest first. The note's own checks (D2, rules)
+    are made again on save; this is only the offer."""
+    out = []
+    for enc in load(patient, actor)["encounters"]:
+        cur = enc.get("current") or {}
+        if enc.get("voided") or not cur:
+            continue
+        if cur.get("status") != "in-progress" and enc["id"] != include:
+            continue
+        s = cur.get("summary") or {}
+        out.append({"id": enc["id"], "klass_sv": s.get("klass_sv") or "",
+                    "start": s.get("start"), "reason": s.get("text") or "",
+                    "unit_name": enc.get("unit_name"),
+                    "ongoing": cur.get("status") == "in-progress"})
+    return out
 
 
 def act(patient: str, actor: Actor, blob: dict, rtype: str, rid: str, activity: str,

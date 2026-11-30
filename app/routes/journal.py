@@ -4,8 +4,12 @@ routes/journal.py and the journal part of routes/views.py, #1055-#1057).
   GET  /journal/patient/<g>                                     the journal page
   POST /journal/patient/<g>/vardkontakt                         new vårdkontakt
   POST /journal/patient/<g>/vardkontakt/<id>/anteckning         new note on it (D2)
-  GET  /journal/patient/<g>/vardkontakt/<id>/vardplan           its form (#1065)
-  POST /journal/patient/<g>/vardkontakt/<id>/vardplan           new care-plan note (#1065)
+  GET  /journal/patient/<g>/vardplan[?vardkontakt=<id>]         care-plan note form (#1065):
+                                                                an ongoing vårdkontakt or a
+                                                                new one in the same step (C1)
+  POST /journal/patient/<g>/vardplan                            new care-plan note (+ encounter)
+  GET  /journal/patient/<g>/vardkontakt/<id>/vardplan           the form, <id> preselected
+  POST /journal/patient/<g>/vardkontakt/<id>/vardplan           new care-plan note on <id>
   POST /journal/patient/<g>/vardkontakt/<id>/beslut             new medical decision
   POST /journal/patient/<g>/beslut/<id>/bestall                 draft order in request
   POST /journal/patient/<g>/<vardkontakt|anteckning|beslut>/<id>/<signera|kontrasignera|
@@ -38,10 +42,10 @@ def _guid(raw: str):
         return None
 
 
-def _refused(patient_guid: str, status: int, code: str, message: str):
+def _refused(patient_guid: str, status: int, code: str, message: str, partial: bool = False):
     g.audit_detail = dict(getattr(g, "audit_detail", None) or {}, refused=code)
     return render_template("journal/journal_message.html", patient_guid=patient_guid,
-                           message=message, code=code), status
+                           message=message, code=code, partial=partial), status
 
 
 def _done(patient_guid: str, ev, text: str):
@@ -89,7 +93,8 @@ def patient_page(patient_guid):
     from flask import current_app
     record_url = str(current_app.config.get("RECORD_URL") or "").rstrip("/")
     return render_template("journal/patient.html", patient_guid=patient_guid,
-                           record_url=record_url, address_roles=_address_roles(),
+                           record_url=record_url,
+                           address_roles=_address_roles() if actor.writes else [],
                            decision=g.access_decision, journal=jview, journal_error=jerror,
                            actor=actor, classes=service.ENCOUNTER_CLASS,
                            vidimering=vview, vidimering_error=verror, trace=trace)
@@ -156,31 +161,97 @@ def create_note(patient_guid, post_id):
 
 
 def _address_roles():
-    from app.journal.models import ADDRESS_ROLES, ADDRESS_SV
-    return [(r, ADDRESS_SV[r]) for r in ADDRESS_ROLES]
+    """#1065 C3: the care roles in sso's role register (fail-safe: the three
+    known ones, logged) as (code, Swedish label)."""
+    from app.journal import address_roles
+    return list(address_roles.register().roles)
+
+
+def _vardplan_form(patient_guid, preselect):
+    """#1065: the care-plan note form, on its own page so the journal page
+    does not ask request.pdhc for care plans on every view. The plans are the
+    patient's ACTIVE CarePlans, read with the person's bearer; a failure is
+    named, never an empty list. C1: the person picks an ongoing vårdkontakt
+    OR creates a new one in the same step."""
+    from datetime import datetime
+    from app.journal import vardplan
+    actor = _actor()
+    if not actor.writes:
+        return _refused(patient_guid, 403, "role", "Endast läkare och sjuksköterskor vid "
+                        "patientens vårdenhet skriver vårdplansnoteringar (D5).")
+    try:
+        encounters = service.ongoing_encounters(patient_guid, actor, include=preselect)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    except service.cdr.NotConfigured as e:
+        return _refused(patient_guid, 503, "cdr_not_configured", e.message)
+    ids = [e["id"] for e in encounters]
+    selected = preselect if preselect in ids else (ids[0] if ids else "ny")
+    plans = vardplan.active_care_plans(patient_guid)
+    g.audit_detail = {"encounter": preselect, "ongoing_encounters": len(encounters),
+                      "care_plans": "error" if plans.error else len(plans.plans)}
+    return render_template("journal/vardplan_form.html", patient_guid=patient_guid,
+                           encounters=encounters, selected=selected, plans=plans,
+                           actor=actor, classes=service.ENCOUNTER_CLASS,
+                           now_local=service.local_input(datetime.now(service.TZ)),
+                           address_roles=_address_roles())
+
+
+@bp.get("/journal/patient/<patient_guid>/vardplan")
+@patient_route("journal_vardplan_form")
+def vardplan_form_any(patient_guid):
+    return _vardplan_form(patient_guid, _guid(request.args.get("vardkontakt") or ""))
 
 
 @bp.get("/journal/patient/<patient_guid>/vardkontakt/<post_id>/vardplan")
 @patient_route("journal_vardplan_form")
 def vardplan_form(patient_guid, post_id):
-    """#1065: the care-plan note form, on its own page so the journal page
-    does not ask request.pdhc for care plans on every view. The plans are the
-    patient's ACTIVE CarePlans, read with the person's bearer; a failure is
-    named, never an empty list."""
-    from app.journal import vardplan
-    actor = _actor()
+    """The form reached from one vårdkontakt: that one preselected."""
     pid = _guid(post_id)
     if pid is None:
         return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
-    if not actor.writes:
-        return _refused(patient_guid, 403, "role", "Endast läkare och sjuksköterskor vid "
-                        "patientens vårdenhet skriver vårdplansnoteringar (D5).")
-    plans = vardplan.active_care_plans(patient_guid)
-    g.audit_detail = {"encounter": pid,
-                      "care_plans": "error" if plans.error else len(plans.plans)}
-    return render_template("journal/vardplan_form.html", patient_guid=patient_guid,
-                           encounter_id=pid, plans=plans, actor=actor,
-                           address_roles=_address_roles())
+    return _vardplan_form(patient_guid, pid)
+
+
+@bp.post("/journal/patient/<patient_guid>/vardplan")
+@patient_route("journal_create_vardplan", write=True)
+def create_vardplan_any(patient_guid):
+    """C1: the form's `vardkontakt` is an ongoing encounter's id, or `ny` —
+    then the encounter is created in the same step (same rules as
+    create_encounter) and the note written on it."""
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    choice = (request.form.get("vardkontakt") or "").strip().lower()
+    if choice != "ny":
+        pid = _guid(choice)
+        if pid is None:
+            return _refused(patient_guid, 400, "form", "Välj en pågående vårdkontakt eller "
+                            "Ny vårdkontakt.")
+        return _create_vardplan_on(patient_guid, pid)
+    try:
+        enc, ev = service.create_vardplan_with_encounter(patient_guid, _actor(),
+                                                         g.access_blob, request.form)
+    except service.EncounterCreatedNoteFailed as e:
+        g.audit_detail = dict(getattr(g, "audit_detail", None) or {},
+                              encounter_created=e.encounter.target_id,
+                              encounter_event=e.encounter.guid, note_refused=e.cause.code)
+        return _refused(patient_guid, e.status, e.code, e.message, partial=True)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    g.audit_detail = dict(getattr(g, "audit_detail", None) or {},
+                          encounter_created=enc.target_id, encounter_event=enc.guid)
+    _addressed(ev)
+    return _done(patient_guid, ev, "Vårdkontakten och vårdplansnoteringen är registrerade "
+                 "(version 1, osignerade).")
+
+
+def _create_vardplan_on(patient_guid, pid):
+    try:
+        ev = service.create_vardplan(patient_guid, _actor(), g.access_blob, pid, request.form)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    _addressed(ev)
+    return _done(patient_guid, ev, "Vårdplansnoteringen är registrerad (version 1, osignerad).")
 
 
 @bp.post("/journal/patient/<patient_guid>/vardkontakt/<post_id>/vardplan")
@@ -191,12 +262,7 @@ def create_vardplan(patient_guid, post_id):
     pid = _guid(post_id)
     if pid is None:
         return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
-    try:
-        ev = service.create_vardplan(patient_guid, _actor(), g.access_blob, pid, request.form)
-    except service.JournalError as e:
-        return _refused(patient_guid, e.status, e.code, e.message)
-    _addressed(ev)
-    return _done(patient_guid, ev, "Vårdplansnoteringen är registrerad (version 1, osignerad).")
+    return _create_vardplan_on(patient_guid, pid)
 
 
 def _addressed(ev):

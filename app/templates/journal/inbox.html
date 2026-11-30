@@ -14,8 +14,21 @@ adress – texten läses i journalen, som kontrollerar behörighet och spärr oc
 {% elif su %}
 <p class="muted">Som systemadministratör har du inga funktionsadresser.</p>
 {% else %}
-<p class="muted">Du har ingen anslutning som läkare, sjuksköterska eller övrig vårdpersonal, och
-därför inga funktionsadresser.</p>
+<p class="muted">Du har ingen anslutning i en vårdroll (enligt sso:s rollregister), och därför
+inga funktionsadresser.</p>
+{% endif %}
+
+{# #1065 C7: the inbox is the start page for läkare and sjuksköterska; another
+   care role chooses. The choice is stored in dashboard and logged. #}
+{% if start.fixed %}
+<p class="muted">Inkorgen är din startsida (läkare och sjuksköterskor).</p>
+{% elif start.may_choose %}
+<form method="post" action="{{ url_for('inbox.start_page') }}" class="start-page">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="inbox_start" value="{{ '0' if start.chosen else '1' }}">
+  <span class="muted">{% if start.chosen %}Inkorgen är din startsida.{% else %}Inkorgen är inte din startsida.{% endif %}</span>
+  <button class="secondary">{% if start.chosen %}Sluta använda inkorgen som startsida{% else %}Använd inkorgen som startsida{% endif %}</button>
+</form>
 {% endif %}
 
 {% for msg, n in box.hidden.items() %}

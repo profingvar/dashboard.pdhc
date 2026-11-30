@@ -29,8 +29,10 @@ from alembic import op
 import sqlalchemy as sa
 
 from app.journal import append_only
+# RECIPIENT_CHECKS_1065A: the CHECKs as this revision created them (deployed
+# 2026-11-30); jrnl1065b widens ck_jrcpt_role, and the model follows that.
 from app.journal.models import (BESLUT_ROLE_V1, BESLUT_ROLE_V2, INBOX_EVENT_CHECKS, KIND_V1,
-                                KIND_V2, RECIPIENT_CHECKS)
+                                KIND_V2, RECIPIENT_CHECKS_1065A as RECIPIENT_CHECKS)
 
 revision = "jrnl1065a"
 down_revision = "jrnl1064a"

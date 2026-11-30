@@ -1,7 +1,10 @@
 """Functional addresses and the inbox (#1065 step 9, plan §8.2).
 
 An ADDRESS is (the unit a note is written at, a care role): @läkare,
-@sjuksköterska, @övrig vårdpersonal (sso's role register, zone care). The
+@sjuksköterska, @övrig vårdpersonal and any other care role in sso's role
+register (C3, read by app/journal/address_roles.py). A role beyond läkare and
+sjuksköterska gets inbox notifications only — the journal opens for those
+two (D9). The
 writer ticks addresses on the note form; each becomes one append-only
 `journal_recipient` row in the same commit as the note's `skapad` event
 (service._record). A copy is a NOTIFICATION, not a task (C2): no owner, no
@@ -37,16 +40,17 @@ from typing import Optional
 from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 
-from app.journal import care_access
+from app.journal import address_roles, care_access
 from app.journal.access import affiliations, is_su
-from app.journal.models import (ADDRESS_ROLES, ADDRESS_SV, INBOX_EVENT_SV, InboxEvent,
-                                JournalEvent, JournalRecipient, db)
+from app.journal.models import (INBOX_EVENT_SV, InboxEvent, JournalEvent, JournalRecipient,
+                                UserPreference, db)
 
 #: how many addressed posts one inbox load considers (newest first)
 MAX_ROWS = 200
 KIND_SV = {None: "Journalanteckning", "vardplan": "Vårdplansnotering",
            "beslut": "Medicinskt beslut"}
-#: C7: the inbox is the START PAGE for these roles; others reach it by the link
+#: C7: the inbox is ALWAYS the start page for these roles; for another care
+#: role it is the person's own choice (UserPreference.inbox_start)
 START_PAGE_ROLES = ("doctor", "nurse")
 
 
@@ -58,14 +62,66 @@ class InboxError(Exception):
 
 def my_addresses(blob) -> list[dict]:
     """The (unit, role) pairs this person receives on: their affiliations
-    whose role is an address role."""
-    return [a for a in affiliations(blob) if a["role"] in ADDRESS_ROLES]
+    whose role is a care role in sso's register (C3)."""
+    affs = affiliations(blob)
+    if not affs:
+        return []
+    codes = address_roles.codes()
+    return [a for a in affs if a["role"] in codes]
+
+
+def inbox_start_fixed(blob) -> bool:
+    """C7: läkare and sjuksköterska ALWAYS land in the inbox; an SU never (an
+    SU is addressed by nothing)."""
+    return not is_su(blob) and any(a["role"] in START_PAGE_ROLES for a in affiliations(blob))
+
+
+def may_choose_start(blob) -> bool:
+    """C7: another care role (one with an address, not läkare/sjuksköterska)
+    may make the inbox their start page."""
+    return not is_su(blob) and not inbox_start_fixed(blob) and bool(my_addresses(blob))
+
+
+def chosen_start(blob) -> bool:
+    me = str((blob or {}).get("user_guid") or "")
+    if not me:
+        return False
+    p = db.session.get(UserPreference, me)
+    return bool(p and p.inbox_start)
 
 
 def wants_inbox_start(blob) -> bool:
-    """C7: läkare and sjuksköterska land in the inbox; an SU does not (an SU
-    is addressed by nothing)."""
-    return not is_su(blob) and any(a["role"] in START_PAGE_ROLES for a in affiliations(blob))
+    """C7: the inbox is the start page for läkare and sjuksköterska, and for
+    another care role who chose it (and still has an address)."""
+    if is_su(blob):
+        return False
+    if inbox_start_fixed(blob):
+        return True
+    # the stored choice first: sso's register is asked only for someone who chose
+    return chosen_start(blob) and bool(my_addresses(blob))
+
+
+def set_inbox_start(blob, on: bool) -> bool:
+    """Store the person's choice. Returns the previous value. Raises
+    InboxError when the choice is not theirs to make."""
+    if is_su(blob):
+        raise InboxError(403, "su", "En systemadministratör har ingen inkorg som startsida.")
+    if inbox_start_fixed(blob):
+        raise InboxError(409, "fixed", "För läkare och sjuksköterskor är inkorgen alltid "
+                         "startsidan (C7).")
+    if not my_addresses(blob):
+        raise InboxError(403, "no_address", "Du har ingen funktionsadress, och därför ingen "
+                         "inkorg att ha som startsida.")
+    me = str((blob or {}).get("user_guid") or "")
+    p = db.session.get(UserPreference, me)
+    before = bool(p and p.inbox_start)
+    if p is None:
+        p = UserPreference(user_guid=me, inbox_start=bool(on))
+        db.session.add(p)
+    else:
+        p.inbox_start = bool(on)
+    db.session.commit()
+    return before
 
 
 def _candidates(blob) -> list[tuple[JournalRecipient, dict]]:
@@ -129,7 +185,8 @@ def load(blob, *, with_names: bool = True) -> Inbox:
     """The person's inbox, spärr checked per row. No journal text."""
     from app.vidimering.service import _names
     box = Inbox(addresses=[{"unit_name": a["care_unit_name"], "role": a["role"],
-                            "role_sv": ADDRESS_SV[a["role"]]} for a in my_addresses(blob)])
+                            "role_sv": address_roles.label(a["role"])}
+                           for a in my_addresses(blob)])
     cands = _candidates(blob)
     box.truncated = len(cands) >= MAX_ROWS
     cache: dict = {}
@@ -152,8 +209,8 @@ def load(blob, *, with_names: bool = True) -> Inbox:
                "patient_name": names.get(r.patient_guid.lower()) or "namn okänt",
                "kind_sv": KIND_SV.get(r.post_kind, "Journalpost"), "post_id": r.post_id,
                "post_ref": r.post_ref, "sender": r.sender_display or r.sender_user_guid,
-               "sender_role_sv": ADDRESS_SV.get(r.sender_role, r.sender_role),
-               "created_at": r.created_at, "address": f"@{ADDRESS_SV[r.role]}",
+               "sender_role_sv": address_roles.label(r.sender_role),
+               "created_at": r.created_at, "address": f"@{address_roles.label(r.role)}",
                "unit_name": r.care_unit_name or r.care_unit_guid,
                "read_at": s.get("read"), "acknowledged_at": s.get("acknowledged"),
                "voided": r.post_id in voided,
