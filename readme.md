@@ -121,3 +121,8 @@ from `gateway.pdhc`. The narrowing is tracked in
 19.b `GET /dashboard/record/observations/<guid>/limit`: cdr1 observation (scoped as usual), patient gate, spärr (404 when hidden), the patient's limits and `_limits.evaluate` — the same D7 logic as the chart; returns version, status, value, unit and the limit wire.
 19.d #1064 step 6: the worklist moved here and calls `app/dashboard/limit_verdict.observation_limit` in process; the door in 19.b and the `/dashboard/record/` prefix in 19.a are gone (record's remaining prefixes: `/api/v1/journal/`, `/api/v1/patient-extract/`). Tests: `app/tests/test_limit_verdict_1064.py`.
 19.c Link "Svar att vidimera" next to "Journal och utdrag" on the patient and chart pages.
+
+## 20. #1065 — vårdplansnotering, funktionsadresser och inkorg
+20.a Step 8: care-plan note (`app/journal/vardplan.py`, form page, `post_kind='vardplan'`, logical CarePlan ref); migration `jrnl1065a` widens `ck_jprov_kind`.
+20.b Step 9: `journal_recipient` + `inbox_event` (append-only), addresses on the note forms, `/journal/inkorg` (start page for läkare/sjuksköterska), header counter, read/acknowledged, spärr per row.
+20.c Deploy: `--build`, then `flask db upgrade` -> `jrnl1065a`. No env or cron change.

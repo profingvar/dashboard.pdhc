@@ -1,0 +1,62 @@
+{% extends "journal/_layout.html" %}
+{% block jtitle %}Inkorg{% endblock %}
+{% block jbody %}
+<h1>Inkorg</h1>
+<p class="muted">Journalposter adresserade till dina funktionsadresser: en roll vid en vårdenhet där du
+är knuten. En kopia är en avisering, inte en uppgift. Här visas bara patient, avsändare, tid och
+adress – texten läses i journalen, som kontrollerar behörighet och spärr och loggar läsningen.
+<a href="{{ url_for('vidimering.worklist') }}">Svar att vidimera</a> ·
+<a href="{{ url_for('picker.select') }}">Välj patient</a></p>
+
+{% if box.addresses %}
+<p class="muted">Dina adresser:
+{% for a in box.addresses %}<span class="badge">@{{ a.role_sv }}, {{ a.unit_name }}</span> {% endfor %}</p>
+{% elif su %}
+<p class="muted">Som systemadministratör har du inga funktionsadresser.</p>
+{% else %}
+<p class="muted">Du har ingen anslutning som läkare, sjuksköterska eller övrig vårdpersonal, och
+därför inga funktionsadresser.</p>
+{% endif %}
+
+{% for msg, n in box.hidden.items() %}
+<p class="flag">{{ n }} {{ 'post' if n == 1 else 'poster' }} visas inte: {{ msg }}</p>
+{% endfor %}
+{% if not box.names_complete %}<p class="muted">Patientregistret (eps) kunde inte ge alla namn; de visas som "namn okänt".</p>{% endif %}
+{% if box.truncated %}<p class="flag">Bara de senaste {{ box.rows|length }} adresserade posterna visas.</p>{% endif %}
+
+{% if box.rows %}
+<table class="worklist inbox">
+  <thead><tr><th>Status</th><th>Patient</th><th>Post</th><th>Från</th><th>Tid</th><th>Adress</th><th></th></tr></thead>
+  <tbody>
+  {% for r in box.rows %}
+  <tr id="r-{{ r.guid }}" class="{% if r.status_sv == 'oläst' %}bad{% elif r.status_sv == 'kvitterad' %}old{% endif %}">
+    <td><strong>{{ r.status_sv }}</strong>{% if r.acknowledged_at %}<br><span class="muted">{{ r.acknowledged_at|sv_time }}</span>{% elif r.read_at %}<br><span class="muted">{{ r.read_at|sv_time }}</span>{% endif %}</td>
+    <td>{{ r.patient_name }}<br><code class="muted">{{ r.patient_guid[:8] }}</code></td>
+    <td>{{ r.kind_sv }}{% if r.voided %} <span class="badge bad">makulerad</span>{% endif %}</td>
+    <td>{{ r.sender }} <span class="muted">({{ r.sender_role_sv }})</span></td>
+    <td>{{ r.created_at|sv_time }}</td>
+    <td>{{ r.address }}<br><span class="muted">{{ r.unit_name }}</span></td>
+    <td>
+      {% if r.may_open %}<a class="button" href="{{ url_for('inbox.open_post', recipient=r.guid) }}">Öppna i journalen</a>{% endif %}
+      {% if not r.read_at and not r.acknowledged_at %}
+      <form method="post" action="{{ url_for('inbox.mark', recipient=r.guid, what='las') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="secondary">Markera som läst</button>
+      </form>
+      {% endif %}
+      {% if not r.acknowledged_at %}
+      <form method="post" action="{{ url_for('inbox.mark', recipient=r.guid, what='kvittera') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="secondary">Kvittera</button>
+      </form>
+      {% endif %}
+      {% if not r.may_open %}<span class="muted">Journalen öppnas av läkare och sjuksköterskor (D9).</span>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">Inga poster är adresserade till dig.</p>
+{% endif %}
+{% endblock %}

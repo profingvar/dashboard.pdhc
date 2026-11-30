@@ -4,7 +4,7 @@
     {% if p.current %}<span class="badge">version {{ p.current.version }}</span>{% endif %}
     {% if p.voided %}<span class="badge bad">{{ 'makulerad' if p.voided.activity == 'makulerad' else 'felregistrerad' }}</span>{% endif %}
   </h3>
-  <p class="muted">Skriven vid {{ p.unit_name }} · id <code>{{ p.id }}</code></p>
+  <p class="muted">Skriven vid {{ p.unit_name }} · id <code>{{ p.id }}</code>{% if p.addresses %} · kopia till {{ p.addresses|join(', ') }}{% endif %}</p>
   {% if p.missing_in_cdr %}
   <p class="refusal">Posten finns i journalens händelser men inte i journaldatabasen cdr1.</p>
   {% endif %}
@@ -36,6 +36,8 @@
           {% if d.info %}<div><em>Information till patienten:</em> <span class="posttext">{{ d.info }}</span></div>{% endif %}
           {% if d.installning %}<div><em>Patientens inställning:</em> <span class="posttext">{{ d.installning }}</span></div>{% endif %}
         {% else %}
+        {% if p.kind == 'vardplan' and v.summary.care_plan %}<div class="careplan"><em>Vårdplan:</em> {{ v.summary.care_plan.display or 'vårdplan' }}
+          <code class="muted" title="CarePlan i request.pdhc (logisk referens)">CarePlan {{ v.summary.care_plan.guid[:8] }} (request.pdhc)</code></div>{% endif %}
         <span class="posttext">{{ v.summary.text }}</span>
         {% endif %}
         {% if v.orphan %}<br><span class="flag">Versionen saknar händelse i journalen (skrivningen registrerades inte i record).</span>{% endif %}

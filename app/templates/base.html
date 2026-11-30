@@ -30,6 +30,12 @@
   {# #1050 v2: no "Bjud in patient" here any more. The invite is an action on
      the OPEN patient (charts / patient overview), because the patient is
      always chosen first. #}
+  {# #1065: the journal's inbox. The number is unread posts addressed to me
+     that pass the spärr check (each read asks eps), so it is fetched at most
+     once per two minutes per tab; a failed read shows "?", never 0. #}
+  {% if g.current_user %}
+  <a href="/journal/inkorg" id="inbox-nav" style="color:white;font-size:0.9rem;{% if request.path.startswith('/journal/inkorg') %}text-decoration:underline;{% endif %}">Inkorg<span id="inbox-nav-count"></span></a>
+  {% endif %}
   {% if g.current_user and (g.current_user.is_admin or g.current_user.is_su) %}
   <a href="/admin/audit" style="color:white;font-size:0.9rem;{% if request.path.startswith('/admin') %}text-decoration:underline;{% endif %}">Spärrlogg</a>
   {% endif %}
@@ -96,6 +102,37 @@
       if (!b) return;
       if (typeof b.count === 'number') { show(String(b.count)); remember(String(b.count)); }
       else show('?', 'Antalet kunde inte läsas');
+    })
+    .catch(function () { show('?', 'Antalet kunde inte läsas'); });
+})();
+</script>
+<script>
+/* #1065: the unread count beside "Inkorg" (see the nav comment). */
+(function () {
+  var el = document.getElementById('inbox-nav-count');
+  if (!el || location.pathname.indexOf('/journal/inkorg') === 0) return;
+  var KEY = 'inboxNavCount', TTL = 120000;
+  function show(txt, title) {
+    el.textContent = txt ? ' (' + txt + ')' : '';
+    if (title) el.parentNode.title = title;
+  }
+  try {
+    var c = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    if (c && Date.now() - c.t < TTL) { show(c.v); return; }
+  } catch (e) {}
+  fetch('/journal/inkorg/antal', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    .then(function (r) {
+      if (r.status === 403) { show(''); return null; }
+      if (!r.ok) { show('?', 'Antalet kunde inte läsas'); return null; }
+      return r.json();
+    })
+    .then(function (b) {
+      if (!b) return;
+      if (typeof b.count === 'number') {
+        var v = b.count ? String(b.count) : '';
+        show(v);
+        try { sessionStorage.setItem(KEY, JSON.stringify({ t: Date.now(), v: v })); } catch (e) {}
+      } else show('?', 'Antalet kunde inte läsas');
     })
     .catch(function () { show('?', 'Antalet kunde inte läsas'); });
 })();

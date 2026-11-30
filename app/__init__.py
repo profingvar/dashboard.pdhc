@@ -256,6 +256,9 @@ def create_app(config=None):
     app.register_blueprint(journal_api_bp)
     app.register_blueprint(vidimering_bp)
     register_vidimering_cli(app)
+    # #1065: functional addresses and the inbox (/journal/inkorg)
+    from app.routes.inbox import bp as inbox_bp
+    app.register_blueprint(inbox_bp)
     register_transfer_cli(app)
     from app.journal.service import local_input, sv_time
     from app.services.csrf import csrf_token as _csrf_token

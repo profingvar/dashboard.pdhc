@@ -109,14 +109,37 @@ PROVENANCE_CHECKS = (
      "activity <> 'vidimerad' OR (target_type = 'Observation' "
      "AND based_on_task_guid IS NOT NULL)"),
     # #1057: a medical decision is a ClinicalImpression; every event on one
-    # carries post_kind 'beslut' (rec0004)
-    ("ck_jprov_kind",
-     "post_kind IS NULL OR (post_kind = 'beslut' AND target_type = 'ClinicalImpression')"),
+    # carries post_kind 'beslut' (rec0004). #1065 (jrnl1065a): also
+    # 'vardplan', a care-plan note — also a ClinicalImpression.
+    ("ck_jprov_kind", None),
     # #1057, operator decision 2026-11-25 (RATIFIED): a medical decision is
     # made — created, signed, corrected, voided — by a LÄKARE at the
-    # patient's unit or an SU. Never a sjuksköterska.
-    ("ck_jprov_beslut_role", "post_kind IS NULL OR agent_role IN ('doctor', 'su_admin')"),
+    # patient's unit or an SU. Never a sjuksköterska. #1065: the rule is about
+    # DECISIONS, so it now names 'beslut' (a care-plan note is written by a
+    # läkare or a sjuksköterska like any note).
+    ("ck_jprov_beslut_role", None),
 )
+
+#: #1057's forms of the two kind rules — what jrnl1064a created (record's
+#: rec0004beslut), kept so that revision builds exactly what was deployed.
+KIND_V1 = "post_kind IS NULL OR (post_kind = 'beslut' AND target_type = 'ClinicalImpression')"
+BESLUT_ROLE_V1 = "post_kind IS NULL OR agent_role IN ('doctor', 'su_admin')"
+#: #1065 (jrnl1065a). Post kinds: 'beslut' (#1057), 'vardplan' (#1065).
+POST_KINDS = ("beslut", "vardplan")
+KIND_V2 = (f"post_kind IS NULL OR (post_kind IN {_sql_in(POST_KINDS)} "
+           "AND target_type = 'ClinicalImpression')")
+#: COALESCE for the same reason as SU_ACTIONS_V2: `post_kind <> 'beslut'` is
+#: NULL for a plain note, and the OR must not depend on a NULL.
+BESLUT_ROLE_V2 = "COALESCE(post_kind, '') <> 'beslut' OR agent_role IN ('doctor', 'su_admin')"
+
+_FINAL = {"ck_jprov_kind": KIND_V2, "ck_jprov_beslut_role": BESLUT_ROLE_V2}
+_V1 = {"ck_jprov_kind": KIND_V1, "ck_jprov_beslut_role": BESLUT_ROLE_V1}
+#: the CHECKs jrnl1064a created (#1064, deployed 2026-11-27)
+PROVENANCE_CHECKS_1064A = tuple((n, sql if sql is not None else _V1[n])
+                                for n, sql in PROVENANCE_CHECKS)
+#: the CHECKs as they stand after jrnl1065a (create_all, the model)
+PROVENANCE_CHECKS = tuple((n, sql if sql is not None else _FINAL[n])
+                          for n, sql in PROVENANCE_CHECKS)
 
 #: Constraints added after rec0002jprov, created by later revisions; rec0002
 #: filters them out so its DDL stays what was deployed on 2026-11-25.
@@ -399,6 +422,84 @@ class JournalCutover(db.Model):
     counts = db.Column(JSONB, nullable=False, default=dict)
     digests = db.Column(JSONB, nullable=False, default=dict)
     imported_by = db.Column(db.String(128), nullable=True)
+
+
+# ---------------------------------------------------------------- #1065 inbox
+
+#: The functional addresses: sso's role register, zone "care"
+#: (sso.pdhc/app/src/models/role.py) — @läkare, @sjuksköterska, @övrig
+#: vårdpersonal. A new care role in sso (C3) is added here too.
+ADDRESS_ROLES = ("doctor", "nurse", "other_care")
+ADDRESS_SV = {"doctor": "läkare", "nurse": "sjuksköterska", "other_care": "övrig vårdpersonal"}
+INBOX_EVENTS = ("read", "acknowledged")
+INBOX_EVENT_SV = {"read": "läst", "acknowledged": "kvitterad"}
+
+RECIPIENT_CHECKS = (
+    ("ck_jrcpt_role", f"role IN {_sql_in(ADDRESS_ROLES)}"),
+    ("ck_jrcpt_post_versioned",
+     "post_version >= 1 AND post_ref = post_type || '/' || post_id "
+     "|| '/_history/' || CAST(post_version AS VARCHAR)"),
+    # C4 (operator 2026-11-30): only the unit the note is written at
+    ("ck_jrcpt_own_unit", "care_unit_guid = sender_unit_guid"),
+)
+INBOX_EVENT_CHECKS = (
+    ("ck_inbox_event", f"event IN {_sql_in(INBOX_EVENTS)}"),
+)
+
+
+class JournalRecipient(db.Model):
+    """One functional address of one journal post (#1065): (the post's
+    version, the unit it was written at, a care ROLE). A copy is a
+    notification, not a task (C2). Append-only: an address is never changed
+    or withdrawn; a voided post shows as voided in the inbox."""
+    __tablename__ = "journal_recipient"
+    __table_args__ = tuple(db.CheckConstraint(sql, name=name)
+                           for name, sql in RECIPIENT_CHECKS) + (
+        db.UniqueConstraint("post_ref", "care_unit_guid", "role", name="uq_jrcpt_once"),
+    )
+    guid = db.Column(db.String(36), primary_key=True, default=_uuid)
+    created_at = db.Column(db.DateTime(timezone=True), default=_now, nullable=False, index=True)
+    patient_guid = db.Column(db.String(36), nullable=False, index=True)
+    post_type = db.Column(db.String(40), nullable=False)
+    post_id = db.Column(db.String(36), nullable=False, index=True)
+    post_version = db.Column(db.Integer, nullable=False)
+    post_ref = db.Column(db.String(160), nullable=False)
+    post_kind = db.Column(db.String(16), nullable=True)
+    encounter_guid = db.Column(db.String(36), nullable=True)
+    care_unit_guid = db.Column(db.String(36), nullable=False, index=True)
+    care_unit_name = db.Column(db.String(256), nullable=True)
+    role = db.Column(db.String(16), nullable=False, index=True)
+    sender_user_guid = db.Column(db.String(128), nullable=False)
+    sender_display = db.Column(db.String(256), nullable=True)
+    sender_role = db.Column(db.String(16), nullable=False)
+    sender_unit_guid = db.Column(db.String(36), nullable=False)
+    #: the post's `skapad` event in journal_provenance
+    provenance_guid = db.Column(db.String(36), nullable=False)
+
+
+class InboxEvent(db.Model):
+    """A person marked an addressed post read or acknowledged (#1065).
+    Status is COMPUTED from these rows; nothing is overwritten. One per
+    (person, post version, event)."""
+    __tablename__ = "inbox_event"
+    __table_args__ = tuple(db.CheckConstraint(sql, name=name)
+                           for name, sql in INBOX_EVENT_CHECKS) + (
+        db.UniqueConstraint("user_guid", "post_ref", "event", name="uq_inbox_once"),
+    )
+    guid = db.Column(db.String(36), primary_key=True, default=_uuid)
+    recorded_at = db.Column(db.DateTime(timezone=True), default=_now, nullable=False)
+    user_guid = db.Column(db.String(128), nullable=False, index=True)
+    recipient_guid = db.Column(db.String(36), nullable=False, index=True)
+    post_ref = db.Column(db.String(160), nullable=False)
+    patient_guid = db.Column(db.String(36), nullable=False)
+    event = db.Column(db.String(16), nullable=False)
+    #: the affiliation the person acted under
+    care_unit_guid = db.Column(db.String(36), nullable=False)
+    role = db.Column(db.String(16), nullable=False)
+    session_id = db.Column(db.String(128), nullable=True)
+
+
+append_only.install([JournalRecipient, InboxEvent])
 
 
 #: B6: dashboard_audit is append-only too — the journal's write log lands

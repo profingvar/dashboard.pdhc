@@ -8,8 +8,9 @@ Create Date: 2026-11-27 18:00:00
 MOVED, NOT CHANGED. The three tables are created in their FINAL form in
 record.pdhc — what rec0002jprov + rec0003vidim + rec0004beslut add up to:
 the same names, columns, types and server defaults, every CHECK in
-app/journal/models.PROVENANCE_CHECKS (ck_jprov_su_actions in its rec0004 V2
-form) and TASK_CHECKS, the unique constraints and the indexes. The CHECK
+app/journal/models.PROVENANCE_CHECKS_1064A (ck_jprov_su_actions in its rec0004 V2
+form; ck_jprov_kind/ck_jprov_beslut_role in their #1057 form, which jrnl1065a
+widens) and TASK_CHECKS, the unique constraints and the indexes. The CHECK
 text is imported from the model, as record's migrations did, so create_all
 and this revision cannot drift.
 
@@ -31,7 +32,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from app.journal import append_only, task_guard
-from app.journal.models import PROVENANCE_CHECKS, TASK_CHECKS
+from app.journal.models import PROVENANCE_CHECKS_1064A as PROVENANCE_CHECKS, TASK_CHECKS
 
 revision = "jrnl1064a"
 down_revision = "drop0719cache01"

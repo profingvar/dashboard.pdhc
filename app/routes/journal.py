@@ -4,6 +4,8 @@ routes/journal.py and the journal part of routes/views.py, #1055-#1057).
   GET  /journal/patient/<g>                                     the journal page
   POST /journal/patient/<g>/vardkontakt                         new vårdkontakt
   POST /journal/patient/<g>/vardkontakt/<id>/anteckning         new note on it (D2)
+  GET  /journal/patient/<g>/vardkontakt/<id>/vardplan           its form (#1065)
+  POST /journal/patient/<g>/vardkontakt/<id>/vardplan           new care-plan note (#1065)
   POST /journal/patient/<g>/vardkontakt/<id>/beslut             new medical decision
   POST /journal/patient/<g>/beslut/<id>/bestall                 draft order in request
   POST /journal/patient/<g>/<vardkontakt|anteckning|beslut>/<id>/<signera|kontrasignera|
@@ -87,7 +89,7 @@ def patient_page(patient_guid):
     from flask import current_app
     record_url = str(current_app.config.get("RECORD_URL") or "").rstrip("/")
     return render_template("journal/patient.html", patient_guid=patient_guid,
-                           record_url=record_url,
+                           record_url=record_url, address_roles=_address_roles(),
                            decision=g.access_decision, journal=jview, journal_error=jerror,
                            actor=actor, classes=service.ENCOUNTER_CLASS,
                            vidimering=vview, vidimering_error=verror, trace=trace)
@@ -149,7 +151,59 @@ def create_note(patient_guid, post_id):
         ev = service.create_note(patient_guid, _actor(), g.access_blob, pid, request.form)
     except service.JournalError as e:
         return _refused(patient_guid, e.status, e.code, e.message)
+    _addressed(ev)
     return _done(patient_guid, ev, "Anteckningen är registrerad (version 1, osignerad).")
+
+
+def _address_roles():
+    from app.journal.models import ADDRESS_ROLES, ADDRESS_SV
+    return [(r, ADDRESS_SV[r]) for r in ADDRESS_ROLES]
+
+
+@bp.get("/journal/patient/<patient_guid>/vardkontakt/<post_id>/vardplan")
+@patient_route("journal_vardplan_form")
+def vardplan_form(patient_guid, post_id):
+    """#1065: the care-plan note form, on its own page so the journal page
+    does not ask request.pdhc for care plans on every view. The plans are the
+    patient's ACTIVE CarePlans, read with the person's bearer; a failure is
+    named, never an empty list."""
+    from app.journal import vardplan
+    actor = _actor()
+    pid = _guid(post_id)
+    if pid is None:
+        return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
+    if not actor.writes:
+        return _refused(patient_guid, 403, "role", "Endast läkare och sjuksköterskor vid "
+                        "patientens vårdenhet skriver vårdplansnoteringar (D5).")
+    plans = vardplan.active_care_plans(patient_guid)
+    g.audit_detail = {"encounter": pid,
+                      "care_plans": "error" if plans.error else len(plans.plans)}
+    return render_template("journal/vardplan_form.html", patient_guid=patient_guid,
+                           encounter_id=pid, plans=plans, actor=actor,
+                           address_roles=_address_roles())
+
+
+@bp.post("/journal/patient/<patient_guid>/vardkontakt/<post_id>/vardplan")
+@patient_route("journal_create_vardplan", write=True)
+def create_vardplan(patient_guid, post_id):
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    pid = _guid(post_id)
+    if pid is None:
+        return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
+    try:
+        ev = service.create_vardplan(patient_guid, _actor(), g.access_blob, pid, request.form)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    _addressed(ev)
+    return _done(patient_guid, ev, "Vårdplansnoteringen är registrerad (version 1, osignerad).")
+
+
+def _addressed(ev):
+    """#1065: the addresses go into the write's log row (ids, never text)."""
+    from app.journal.models import JournalRecipient
+    roles = [r.role for r in JournalRecipient.query.filter_by(provenance_guid=ev.guid).all()]
+    g.audit_detail = dict(getattr(g, "audit_detail", None) or {}, addresses=roles)
 
 
 @bp.post("/journal/patient/<patient_guid>/vardkontakt/<post_id>/beslut")

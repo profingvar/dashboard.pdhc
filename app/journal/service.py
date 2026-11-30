@@ -32,8 +32,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 
 from app.journal.access import CARE_ROLES, affiliations, is_su, user_label
-from app.journal import care_access, cdr, decision, rules, second_factor
-from app.journal.models import ACTIVITY_SV, REASON_REQUIRED, ROLE_SV, JournalEvent, db
+from app.journal import care_access, cdr, decision, rules, second_factor, vardplan
+from app.journal.models import (ACTIVITY_SV, ADDRESS_ROLES, ADDRESS_SV, REASON_REQUIRED, ROLE_SV,
+                                JournalEvent, JournalRecipient, db)
 
 TZ = ZoneInfo("Europe/Stockholm")
 
@@ -44,7 +45,7 @@ SLUGS = {"vardkontakt": "Encounter", "anteckning": "ClinicalImpression",
          "beslut": "ClinicalImpression"}
 TYPE_SLUG = {"Encounter": "vardkontakt", "ClinicalImpression": "anteckning"}
 TYPE_SV = {"Encounter": "Vårdkontakt", "ClinicalImpression": "Journalanteckning"}
-KIND_SV = {decision.KIND: "Medicinskt beslut"}
+KIND_SV = {decision.KIND: "Medicinskt beslut", vardplan.KIND: "Vårdplansnotering"}
 #: URL action slug -> JournalAktivitet code
 ACTION_SLUGS = {"signera": "signerad", "kontrasignera": "kontrasignerad", "ratta": "rattad",
                 "makulera": "makulerad", "felregistrera": "felregistrerad"}
@@ -273,6 +274,8 @@ def _versions(post: dict, actor: Actor, acc) -> list[dict]:
 def _summary(resource: dict, kind: Optional[str] = None) -> dict:
     if kind == decision.KIND:
         return decision.view(resource)
+    if kind == vardplan.KIND:
+        return vardplan.view(resource)
     if resource.get("resourceType") == "Encounter":
         cls = ((resource.get("class") or [{}])[0].get("coding") or [{}])[0]
         per = resource.get("actualPeriod") or resource.get("period") or {}
@@ -365,6 +368,14 @@ def load(patient: str, actor: Actor) -> dict:
                 (enc["decisions"] if enc else out["orphan_notes"]).append(view)
             else:
                 (enc["notes"] if enc else out["orphan_notes"]).append(view)
+    # #1065: who each post was addressed to (functional addresses)
+    ids = [i for (_t, i) in views]
+    addr: dict = {}
+    if ids:
+        for rc in JournalRecipient.query.filter(JournalRecipient.post_id.in_(ids)).all():
+            addr.setdefault(rc.post_id, []).append("@" + ADDRESS_SV.get(rc.role, rc.role))
+    for (_t, i), (view, _p) in views.items():
+        view["addresses"] = addr.get(i, [])
     out["encounters"].sort(key=lambda v: ((v["current"] or {}).get("summary", {}).get("start")
                                           or ""), reverse=True)
     out["emergency"] = any(a.emergency for a in decisions.values())
@@ -466,7 +477,7 @@ def _second_factor(blob: dict, activity: str) -> second_factor.SecondFactor:
 def _record(patient: str, actor: Actor, *, activity: str, rtype: str, rid: str, version: int,
             encounter: Optional[str], reason: Optional[str],
             sf: second_factor.SecondFactor, post_kind: Optional[str] = None,
-            unit: Optional[tuple] = None) -> JournalEvent:
+            unit: Optional[tuple] = None, addresses: tuple = ()) -> JournalEvent:
     # `unit` (#1057): (guid, name, org) of the post when the actor has none —
     # an SU creating a decision writes it at its encounter's unit, so the
     # post has an author unit for eps's spärr check like every other post.
@@ -485,6 +496,18 @@ def _record(patient: str, actor: Actor, *, activity: str, rtype: str, rid: str, 
         recorded_at=datetime.now(timezone.utc))   # server time, never the client's
     try:
         db.session.add(ev)
+        # #1065: the functional addresses go in the SAME commit as the post's
+        # `skapad` event — a post is never saved with half its addresses.
+        if addresses:
+            db.session.flush()            # ev.guid, which each address names
+        for role in addresses:
+            db.session.add(JournalRecipient(
+                patient_guid=patient, post_type=rtype, post_id=rid,
+                post_version=int(version), post_ref=ev.target_ref, post_kind=post_kind,
+                encounter_guid=encounter, care_unit_guid=unit_guid,
+                care_unit_name=unit_name, role=role, sender_user_guid=actor.user_guid,
+                sender_display=actor.display or None, sender_role=actor.role,
+                sender_unit_guid=unit_guid, provenance_guid=ev.guid))
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -550,10 +573,24 @@ def _rule_post(post: dict, versions: list[dict]) -> dict:
                          for r in versions]}
 
 
+def addresses_of(form) -> tuple:
+    """#1065: the functional addresses chosen in a note form — roles from
+    sso's care zone, at the unit the note is written at (C4: no other
+    unit). An unknown role is refused, never dropped silently."""
+    chosen = [str(r).strip() for r in form.getlist("adress")] if hasattr(form, "getlist") \
+        else list(form.get("adress") or [])
+    bad = [r for r in chosen if r not in ADDRESS_ROLES]
+    if bad:
+        raise JournalError(400, "form", "Okänd adress: " + ", ".join(bad) + ". Välj bland "
+                           + ", ".join("@" + ADDRESS_SV[r] for r in ADDRESS_ROLES) + ".")
+    return tuple(r for r in ADDRESS_ROLES if r in chosen)
+
+
 def create_note(patient: str, actor: Actor, blob: dict, encounter_id: str, form) -> JournalEvent:
     _require_writer(actor)
     sf = _second_factor(blob, "skapad")
     text = _text_of(form, "text", required=True, label="anteckningen")
+    addresses = addresses_of(form)
     post, versions = _load_post(patient, actor, "Encounter", encounter_id)
     r = rules.refusal("note", _rule_post(post, versions),
                       {"user_guid": actor.user_guid, "role": actor.role}, None)
@@ -562,7 +599,36 @@ def create_note(patient: str, actor: Actor, blob: dict, encounter_id: str, form)
     w = _cdr_write(cdr.create, "ClinicalImpression",
                    note_body(patient, actor, encounter=encounter_id, text=text), actor=actor)
     return _record(patient, actor, activity="skapad", rtype="ClinicalImpression", rid=w.id,
-                   version=w.version, encounter=encounter_id, reason=None, sf=sf)
+                   version=w.version, encounter=encounter_id, reason=None, sf=sf,
+                   addresses=addresses)
+
+
+def create_vardplan(patient: str, actor: Actor, blob: dict, encounter_id: str,
+                    form) -> JournalEvent:
+    """#1065 step 8: a care-plan note on a vårdkontakt (C1). The same checks
+    as a note, plus: the chosen care plan must be one of the patient's ACTIVE
+    CarePlans in request.pdhc, re-read now with the person's bearer."""
+    _require_writer(actor)
+    sf = _second_factor(blob, "skapad")
+    text = _text_of(form, "text", required=True, label="vårdplansnoteringen")
+    addresses = addresses_of(form)
+    post, versions = _load_post(patient, actor, "Encounter", encounter_id)
+    r = rules.refusal("note", _rule_post(post, versions),
+                      {"user_guid": actor.user_guid, "role": actor.role}, None)
+    if r:
+        raise JournalError(r.status, r.code, r.message.replace("anteckningar",
+                                                               "vårdplansnoteringar"))
+    try:
+        plan = vardplan.chosen_plan(form, patient)
+    except ValueError as e:
+        raise JournalError(400, "care_plan", str(e))
+    except LookupError as e:
+        raise JournalError(503, "request_unavailable", str(e))
+    body = vardplan.body(note_body(patient, actor, encounter=encounter_id, text=text), plan)
+    w = _cdr_write(cdr.create, "ClinicalImpression", body, actor=actor)
+    return _record(patient, actor, activity="skapad", rtype="ClinicalImpression", rid=w.id,
+                   version=w.version, encounter=encounter_id, reason=None, sf=sf,
+                   post_kind=vardplan.KIND, addresses=addresses)
 
 
 def act(patient: str, actor: Actor, blob: dict, rtype: str, rid: str, activity: str,

@@ -4,7 +4,8 @@
 <h1>Journal</h1>
 <p class="muted access-line">Patient (plattforms-id) <code>{{ patient_guid }}</code> ·
 <a href="/dashboard/view/{{ patient_guid }}">Patientens dashboard</a> ·
-<a href="{{ url_for('vidimering.worklist') }}">Svar att vidimera</a>{% if record_url %} ·
+<a href="{{ url_for('vidimering.worklist') }}">Svar att vidimera</a> ·
+<a href="{{ url_for('inbox.inbox_page') }}">Inkorg</a>{% if record_url %} ·
 <a href="{{ record_url }}/patient/{{ patient_guid }}">Utdrag och utlämnanden i record.pdhc</a>{% endif %}</p>
 <p class="muted access-line">Journal i dashboard.pdhc · åtkomst: {% if decision.code == 'su_admin' %}systemadministratör{% else %}{{ decision.role }} vid patientens vårdenhet{% endif %} (loggad)</p>
 
@@ -40,9 +41,11 @@
           <form method="post" action="{{ url_for('journal.create_note', patient_guid=patient_guid, post_id=enc.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label class="block">Anteckning <textarea name="text" rows="5" required></textarea></label>
+            {% include "journal/_addresses.html" %}
             <button>Spara anteckning (osignerad)</button>
           </form>
         </details>
+        <p><a class="button secondary" href="{{ url_for('journal.vardplan_form', patient_guid=patient_guid, post_id=enc.id) }}">Ny vårdplansnotering på vårdkontakten</a></p>
         {% endif %}
       </div>
     </div>

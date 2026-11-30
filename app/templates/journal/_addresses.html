@@ -1,0 +1,8 @@
+{# #1065: functional addresses — a role at THIS unit (the unit the note is written at, C4).
+   A copy is a notification in the recipients' inbox, not a task. #}
+<fieldset class="addresses">
+  <legend>Kopia till (funktionsadress vid {{ actor.unit_name or 'din vårdenhet' }})</legend>
+  {% for role, sv in address_roles %}
+  <label><input type="checkbox" name="adress" value="{{ role }}"> @{{ sv }}</label>
+  {% endfor %}
+</fieldset>

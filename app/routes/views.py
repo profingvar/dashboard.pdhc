@@ -26,7 +26,13 @@ bp = Blueprint("views", __name__)
 
 @bp.get("/")
 def landing():
-    """Home → the CDR1 patient picker."""
+    """Home → the CDR1 patient picker; for a läkare or sjuksköterska the
+    journal's inbox (#1065, C7), once the journal is live here."""
+    from flask import g
+    from app.journal.access import journal_active
+    from app.journal.inbox import wants_inbox_start
+    if wants_inbox_start(getattr(g, "access_blob", None)) and journal_active():
+        return redirect(url_for("inbox.inbox_page"))
     return redirect(url_for("picker.select"))
 
 

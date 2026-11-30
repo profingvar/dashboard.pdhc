@@ -23,7 +23,8 @@ from __future__ import annotations
 
 from sqlalchemy import event, text
 
-GUARDED_TABLES = ("journal_provenance", "journal_cutover", "dashboard_audit")
+GUARDED_TABLES = ("journal_provenance", "journal_cutover", "dashboard_audit",
+                  "journal_recipient", "inbox_event")   # #1065
 
 
 class AppendOnlyViolation(RuntimeError):

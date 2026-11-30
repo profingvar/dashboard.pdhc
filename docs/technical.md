@@ -483,6 +483,25 @@ row: until then every journal page and API answers 503 `journal_dormant` and
 The FHIR canonical URLs stay `https://record.pdhc.se/fhir/...` (B3: names,
 not addresses). Plan: `plans/journal_to_dashboard/plan.md`.
 
+## Vårdplansnotering, funktionsadresser och inkorg (#1065, 2026-11-30)
+
+Plan: `plans/journal_to_dashboard/plan.md` §8 (C1–C7 approved).
+
+| | |
+|---|---|
+| care-plan note | `app/journal/vardplan.py`: a ClinicalImpression through cdr1's record door like a note, `post_kind='vardplan'` on every event, `description` "Vårdplansnotering", `supportingInfo` = LOGICAL ref only (`identifier` `https://request.pdhc.se/fhir/CarePlan|<guid>` + display) — never `CarePlan/<id>`. cdr1 takes it unchanged (cdr `tests/test_record_vardplan_1065.py`) |
+| plans offered | the patient's ACTIVE CarePlans from request.pdhc (`GET /api/v1/careplans?patient_guid=&status=active`, the person's bearer on X-API-Key), on the form page `GET /journal/patient/<g>/vardkontakt/<enc>/vardplan` only — the journal page does not ask request. Re-read on save; a plan not among them is refused (400), request down is 503 by name |
+| rules | as a note: on a vårdkontakt (D2/C1), läkare or sjuksköterska at the patient's unit, sign/countersign/correct/void with the second factor (D4), correct/void by the author or an SU, spärr via eps |
+| dictation | plain `<textarea>`; the device's own dictation. No Web Speech API, no audio (C5; a test greps templates and static JS) |
+| addresses | `journal_recipient`: one row per (post version, unit, role), roles `doctor`/`nurse`/`other_care` (sso's care zone) at the unit the note is written at (C4, CHECK `ck_jrcpt_own_unit`), in the SAME commit as the `skapad` event. On notes and care-plan notes. Unknown role = 400 |
+| inbox | `GET /journal/inkorg` (`app/journal/inbox.py`, `app/routes/inbox.py`): addresses matching my CURRENT affiliations (unit + role), own posts excluded, newest 200. Header data only (C6): patient name from eps rosters, kind, sender, time, address, status. eps care-access-check PER ROW with the reader's unit, fail closed (hidden and counted) |
+| status | `inbox_event` (read / acknowledged), unique per (person, post version, event), computed, never overwritten. `GET …/<rcpt>/oppna` marks read then opens the post (läkare/sjuksköterska only, D9); `POST …/<rcpt>/las|kvittera` (CSRF) |
+| start page | `/` → `/journal/inkorg` for läkare and sjuksköterska once the journal is live (C7); others → `/select`. Header link "Inkorg" with the unread count (`/journal/inkorg/antal`, at most once per 2 min per tab; failure "?") |
+| log | writes: `journal_attempt`/`journal_write` with `detail.addresses`; listing and counter: one `dashboard_audit` row with NO patient and `{shown, unread, hidden, recipients}`; mark: `inbox_event` + a row for the patient (`inbox_read` / `inbox_acknowledged`) |
+| migration | `jrnl1065a` (Postgres only): `ck_jprov_kind` → `post_kind IN ('beslut','vardplan')`; `ck_jprov_beslut_role` → `COALESCE(post_kind,'') <> 'beslut' OR doctor/su_admin` (its #1057 form would refuse a nurse's care-plan note); the two tables, append-only by trigger. jrnl1064a keeps building its deployed CHECKs (`PROVENANCE_CHECKS_1064A`). Downgrade refused while any care-plan note or inbox row exists |
+
+No new env keys, no cron, no change in cdr, sso or request.
+
 ## Running locally
 ```
 ./start.sh

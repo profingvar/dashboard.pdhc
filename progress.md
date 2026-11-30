@@ -1052,3 +1052,29 @@ approved 2026-11-27.
   Door-level key+bearer tests already exist in test_journal_gate_1064.py.
 - Suite 1478 -> 1471 passed, 13 skipped (17 door tests out, 10 in).
 - Deploy: code only (`--build`). No migration, no .env change.
+
+## #1065 steps 8–9 — vårdplansnotering, funktionsadresser, inkorg (2026-11-30, local)
+- Step 8: `app/journal/vardplan.py`; `service.create_vardplan`; GET form page +
+  POST under `/journal/patient/<g>/vardkontakt/<enc>/vardplan`. supportingInfo is
+  identifier-only (`https://request.pdhc.se/fhir/CarePlan|<guid>`); cdr1 takes it
+  (cdr test_record_vardplan_1065, 2 tests, no cdr code change).
+- Step 9: `journal_recipient`, `inbox_event` (append-only, ORM + triggers);
+  `app/journal/inbox.py`, `app/routes/inbox.py`, templates inbox.html,
+  vardplan_form.html, _addresses.html; header "Inkorg" + count; `/` -> inbox for
+  läkare/sjuksköterska (C7).
+- Migration `jrnl1065a` (PG only): ck_jprov_kind widened; ck_jprov_beslut_role
+  narrowed to 'beslut' (its #1057 form refused a nurse's care-plan note); the two
+  tables. jrnl1064a now imports PROVENANCE_CHECKS_1064A (identical to what it
+  built before — checked).
+- Tests: test_journal_vardplan_inbox_1065.py (32), test_journal_postgres_1065.py
+  (13); two head assertions in test_journal_postgres_1064 now say jrnl1065a.
+  Suite 1472 -> 1517 passed, 13 skipped. Mutation controls (each failed its
+  tests): kind CHECK not widened 5, role CHECK not narrowed 3, literal CarePlan
+  ref 1, plan not re-checked 4, no spärr per inbox row 2, address role ignored 1,
+  other_care may open 1, unknown address dropped 1, no start-page redirect 2,
+  listing not audited 2.
+- Merged branch fix-journal-link (850ebeb, coordinator) first, so the deployed
+  /dashboard/view/ link stays.
+- Deploy: `--build`, `flask db upgrade` -> jrnl1065a. No env, no cron.
+- NOT verified: a real iPad dictation pass; the inbox with a real eps (rosters,
+  care-access-check) and a real request careplan list.

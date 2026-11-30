@@ -1,0 +1,30 @@
+{% extends "journal/_layout.html" %}
+{% block jtitle %}Ny vårdplansnotering{% endblock %}
+{% block jbody %}
+<h1>Ny vårdplansnotering</h1>
+<p class="muted">Patient (plattforms-id) <code>{{ patient_guid }}</code> · vårdkontakt <code>{{ encounter_id[:8] }}</code> ·
+<a href="{{ url_for('journal.patient_page', patient_guid=patient_guid, _anchor='post-' ~ encounter_id) }}">Tillbaka till journalen</a></p>
+<section class="card journal">
+  <p class="muted">En vårdplansnotering är en journalanteckning om patientens vårdplan. Den sparas
+  osignerad på vårdkontakten och signeras med andra faktor som andra anteckningar. Vårdplanen
+  hämtas från request.pdhc och anges som referens i anteckningen.</p>
+  {% if plans.error %}
+  <p class="refusal">{{ plans.error }}</p>
+  {% elif not plans.plans %}
+  <p class="muted">Patienten har ingen aktiv vårdplan i request.pdhc.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('journal.create_vardplan', patient_guid=patient_guid, post_id=encounter_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Vårdplan <select name="care_plan_guid" required>
+      {% for cp in plans.plans %}<option value="{{ cp.guid }}">{{ cp.title }}{% if cp.period_start %} (från {{ cp.period_start|sv_time }}){% endif %}</option>{% endfor %}
+    </select></label>
+    {# A plain text field: dictate with the device's own dictation (the keyboard's
+       microphone). No Web Speech API; no audio is sent or stored (#1065, C5). #}
+    <label class="block">Notering <textarea name="text" rows="8" required autocapitalize="sentences" spellcheck="true"></textarea></label>
+    <p class="muted">Diktera gärna med enhetens egen diktering (mikrofonen på tangentbordet). Sidan spelar inte in och skickar inget ljud.</p>
+    {% include "journal/_addresses.html" %}
+    <button>Spara vårdplansnotering (osignerad)</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
