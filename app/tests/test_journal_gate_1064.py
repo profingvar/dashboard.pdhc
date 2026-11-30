@@ -223,3 +223,13 @@ def test_the_journal_page_has_no_personnummer_shape(client, as_user, world):
     make_note(client, as_user)
     html = client.get(f"/journal/patient/{PATIENT}").get_data(as_text=True)
     assert not re.search(r"\b(19|20)\d{6}[-+]?\d{4}\b", html)
+
+
+def test_the_patient_dashboard_link_opens_the_page_not_the_api(client, as_user, world):
+    # Found in production 2026-11-30: the link pointed at the JSON API.
+    import re
+    as_user(doctor())
+    html = client.get(f"/journal/patient/{PATIENT}").get_data(as_text=True)
+    hrefs = re.findall(r'href="([^"]+)"', html)
+    assert f"/dashboard/view/{PATIENT}" in hrefs
+    assert not [h for h in hrefs if h.startswith("/dashboard/patients/")]

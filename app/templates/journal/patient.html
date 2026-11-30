@@ -3,7 +3,7 @@
 {% block jbody %}
 <h1>Journal</h1>
 <p class="muted access-line">Patient (plattforms-id) <code>{{ patient_guid }}</code> ·
-<a href="/dashboard/patients/{{ patient_guid }}">Patientens dashboard</a> ·
+<a href="/dashboard/view/{{ patient_guid }}">Patientens dashboard</a> ·
 <a href="{{ url_for('vidimering.worklist') }}">Svar att vidimera</a>{% if record_url %} ·
 <a href="{{ record_url }}/patient/{{ patient_guid }}">Utdrag och utlämnanden i record.pdhc</a>{% endif %}</p>
 <p class="muted access-line">Journal i dashboard.pdhc · åtkomst: {% if decision.code == 'su_admin' %}systemadministratör{% else %}{{ decision.role }} vid patientens vårdenhet{% endif %} (loggad)</p>
