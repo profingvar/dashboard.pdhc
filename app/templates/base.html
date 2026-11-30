@@ -33,6 +33,11 @@
   {# #1065: the journal's inbox. The number is unread posts addressed to me
      that pass the spärr check (each read asks eps), so it is fetched at most
      once per two minutes per tab; a failed read shows "?", never 0. #}
+  {# Journal for the OPEN patient: shown on pages that computed record_url
+     (charts, dashboard) once the journal lives here (#1064/#1065). #}
+  {% if record_url is defined and record_url and record_url.startswith('/journal/') %}
+  <a href="{{ record_url }}" id="journal-nav" style="color:white;font-size:0.9rem;">Journal</a>
+  {% endif %}
   {% if g.current_user %}
   <a href="/journal/inkorg" id="inbox-nav" style="color:white;font-size:0.9rem;{% if request.path.startswith('/journal/inkorg') %}text-decoration:underline;{% endif %}">Inkorg<span id="inbox-nav-count"></span></a>
   {% endif %}
