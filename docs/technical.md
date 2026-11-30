@@ -476,7 +476,7 @@ row: until then every journal page and API answers 503 `journal_dormant` and
 | gate | front door `_is_journal_path` = care-delivery only (secondary use never opens it), then D9: SU, or doctor/nurse **at the patient's unit**; spärr per post via eps |
 | log | `dashboard_audit` event types `journal_read`, `journal_attempt`, `journal_write`, `journal_refused`; action/outcome/basis in `payload_snapshot` |
 | cdr1 | reads with `DASHBOARD_PDHC_SERVICE_KEY`; writes through `/api/v1/record` with `DASHBOARD_JOURNAL_WRITE_KEY` (new; unset = writes refuse by name) |
-| limits (D7) | `app/dashboard/limit_verdict.observation_limit`, ONE implementation shared by `/dashboard/record/observations/<id>/limit` and the vidimering worklist (in process) |
+| limits (D7) | `app/dashboard/limit_verdict.observation_limit`, ONE implementation, called in process by the vidimering worklist. The #1056 HTTP door `/dashboard/record/observations/<id>/limit` (record's old worklist) and record's `/dashboard/record/` on-behalf prefix were removed in #1064 step 6 (B12) |
 | API for record | GET only, record's `RECORD_DASHBOARD_KEY` + the person's bearer: `/api/v1/journal/patients/<g>/{encounters, encounters/<id>/export, vidimeringar?ref=, provenance, tasks}`, `/api/v1/patient-extract/<g>` |
 | transfer | `app/journal_transfer.py` byte-identical with record's (sha256 pinned in both test suites); `flask journal-import FILE [--apply --expect P,T,C]`, `flask journal-digest` |
 

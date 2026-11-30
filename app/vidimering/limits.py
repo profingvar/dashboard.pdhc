@@ -4,8 +4,8 @@ in this process (#1064; in record.pdhc this was an HTTP call to dashboard).
 dashboard owns the limit rule (operator 2026-11-12, MDR class IIa: the
 patient's CarePlan goal, else its PlanDefinition range —
 app/dashboard/limits.py). The journal makes NO judgement of its own: `ask`
-calls app/dashboard/limit_verdict.observation_limit, the same function behind
-dashboard's limit door, so the IIa assessment covers ONE implementation and
+calls app/dashboard/limit_verdict.observation_limit (the HTTP door it once
+sat behind went in #1064 step 6), so the IIa assessment covers ONE implementation and
 this is the journal package's only call into it (B7).
 
 It runs under the professional who opened the worklist (g.access_blob, their

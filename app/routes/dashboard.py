@@ -1156,47 +1156,6 @@ _NOT_FOUND = {"error": "not_found",
               "message": "no such observation in your scope"}
 
 
-# ---------------------------------------------------------------------------
-# #1056: the limit verdict for ONE observation, for record.pdhc's worklist
-# ---------------------------------------------------------------------------
-
-@bp.get("/record/observations/<observation_guid>/limit")
-@audit_read
-def record_observation_limit(observation_guid: str):
-    """The dashboard's verdict on one observation, for record.pdhc's
-    vidimering worklist (plan D7: record re-uses THIS judgement and makes
-    none of its own, so the IIa assessment covers one implementation).
-
-    Reached by record.pdhc ON BEHALF OF the professional who opened the
-    worklist (app/auth.ON_BEHALF_SERVICES: record's key AND that person's
-    bearer), or by the professional's own session. The gate is event_detail's,
-    step for step: a basis, the cdr1 read scoped to the caller's
-    organisations, the patient gate on the observation's OWN patient, spärr
-    (a blocked point is the same 404 as a missing one). Only then the limit,
-    from the patient's CarePlans read with the caller's bearer.
-
-    Returns the VERSION it judged (cdr1's live row): the caller holds a task
-    for one version and must not take a verdict on another as its own.
-    """
-    from flask import g as _g
-    from app.dashboard.limit_verdict import observation_limit
-
-    # #1064: the gate and the judgement live in ONE function, which the
-    # journal's vidimering worklist calls in-process (app/vidimering/limits).
-    ans = observation_limit(observation_guid)
-    if ans.audit_patient:
-        _g._audit_patient_guid = ans.audit_patient
-    if ans.audit_payload:
-        _g._audit_payload_snapshot = ans.audit_payload
-    if ans.n_rows is not None:
-        _g._audit_n_rows = ans.n_rows
-    resp = jsonify(ans.body)
-    resp.status_code = ans.status
-    if ans.status == 200:
-        resp.headers["Cache-Control"] = "no-store"
-    return resp
-
-
 def _first(seq):
     return seq[0] if isinstance(seq, list) and seq else None
 

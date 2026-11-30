@@ -1,12 +1,9 @@
 """The limit verdict for ONE observation (D7, MDR class IIa) — ONE implementation.
 
-Lifted out of `routes/dashboard.record_observation_limit` (#1064 step 3) so
-that the two callers share it:
-
-  * the door `GET /dashboard/record/observations/<id>/limit` (record.pdhc's
-    worklist until #1064 step 6 removes it, B12);
-  * the journal's vidimering worklist, in this process
-    (app/vidimering/limits.ask), now that the journal lives here.
+Lifted out of the #1056 door `GET /dashboard/record/observations/<id>/limit`
+(#1064 step 3). Its one caller is the journal's vidimering worklist, in this
+process (app/vidimering/limits.ask); the door, which served record.pdhc's
+worklist before the journal moved here, was removed in #1064 step 6 (B12).
 
 The judgement itself stays in app/dashboard/limits.py; this function is the
 gate around it, step for step as event_detail's: a basis, the cdr1 read scoped
@@ -14,8 +11,8 @@ to the caller's organisations, the patient gate on the observation's OWN
 patient, spärr (a blocked point is the same 404 as a missing one). Only then
 the limit, from the patient's CarePlans read with the caller's bearer.
 
-Runs under `g.access_blob` (the person). It sets nothing on `g`: the route
-copies `audit_patient` / `audit_payload` / `n_rows` into its own audit row.
+Runs under `g.access_blob` (the person). It sets nothing on `g`: a caller
+that audits copies `audit_patient` / `audit_payload` / `n_rows` itself.
 """
 from __future__ import annotations
 

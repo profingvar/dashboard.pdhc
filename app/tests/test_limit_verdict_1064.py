@@ -1,8 +1,14 @@
-"""#1056: record.pdhc asks dashboard for ONE observation's limit verdict, on
-behalf of the professional who opened record's vidimering worklist (plan D7:
-record makes no judgement of its own).
+"""The limit verdict for ONE observation (D7, MDR IIa): the internal function
+`app.dashboard.limit_verdict.observation_limit`, which the journal's
+vidimering worklist calls in-process (app/vidimering/limits.ask).
 
-Through the real request loader with AUTH_MODE=sso. Patched: the outbound
+Until #1064 step 6 this file tested the HTTP door
+`GET /dashboard/record/observations/<id>/limit` that record.pdhc's worklist
+used (#1056). The worklist moved here and the door was removed (B12); the
+same assertions now run against the function, under the person's blob and
+bearer as the worklist calls it, plus two tests that the door is gone.
+
+Patched: the outbound
 HTTP boundary (`requests.get`) answering as sso.pdhc and request.pdhc (the
 CarePlans, which request.pdhc gives only to the professional's own bearer as
 X-API-Key and refuses to a service key), and cdr1/eps through the same
@@ -18,7 +24,7 @@ import sqlalchemy
 
 import app.routes.dashboard as dash
 from app import create_app
-from app.models import DashboardAudit, db
+from app.models import db
 from app.tests.test_dashboard_events import CODE, _wire
 
 SSO, REQ = "https://sso.test", "https://request.test"
@@ -128,82 +134,62 @@ def world(monkeypatch):
     return w
 
 
+def _judge(w, guid="obs-1", blob=None):
+    """observation_limit as the worklist calls it: under the person's blob,
+    with their bearer as the one request.pdhc gets (the loader sets both)."""
+    from flask import g
+    from app.dashboard.limit_verdict import observation_limit
+    with w.app.test_request_context("/journal/vidimering"):
+        g.access_blob = blob if blob is not None else _blob()
+        g.forwarded_bearer = TOKEN
+        return observation_limit(guid)
+
+
 def _get(w, path=PATH, headers=RECORD, method="get"):
     with w.app.test_client() as c:
         r = getattr(c, method)(path, headers=headers)
         return r.status_code, r.get_json(silent=True), r
 
 
-def test_record_on_behalf_of_the_professional_gets_the_verdict_and_version(world):
-    status, body, r = _get(world)
-    assert status == 200, body
+# ---------------------------------------------------------------- the function
+
+def test_the_verdict_names_the_version_it_judged(world):
+    ans = _judge(world)
+    assert ans.status == 200, ans.body
+    body = ans.body
     assert body["limit"]["status"] == "above" and body["limit"]["high"] == 10.0
     assert body["limit"]["sourceKind"] == "care_plan_range"
     assert (body["version"], body["value"], body["patient_guid"]) == (1, 12.0, P)
+    assert (ans.audit_patient, ans.n_rows) == (P, 1)
     # the CarePlans were read with the PROFESSIONAL's bearer, not a key
     assert world.http.request_calls and all(
         h.get("X-API-Key") == TOKEN and "X-Service-Key" not in h
         for h in world.http.request_calls)
-    assert "Set-Cookie" not in r.headers          # no session minted for a service call
-    with world.app.app_context():
-        rows = DashboardAudit.query.filter(DashboardAudit.route.contains("record")).all()
-        assert [(r.user_guid, r.response_status) for r in rows] == [
-            ("dddddddd-1056-4000-8000-000000000001", 200)]   # logged as the PERSON
 
 
 def test_inside_is_inside(world):
     world.cdr.value = 6.0
-    assert _get(world)[1]["limit"]["status"] == "inside"
+    assert _judge(world).body["limit"]["status"] == "inside"
 
 
 def test_unreadable_care_plans_are_unknown_never_no_limit(world):
     world.http.request_down = True
-    body = _get(world)[1]
+    body = _judge(world).body
     assert body["limit"]["status"] == "unknown"
     assert any(u.startswith("limits:") for u in body["unavailable"])
 
 
-@pytest.mark.parametrize("headers", [
-    dict(RECORD, **{"X-Service-Key": "wrong"}),
-    {k: v for k, v in RECORD.items() if k != "Authorization"},       # key alone
-    {k: v for k, v in RECORD.items() if k != "X-Service-Key"},       # bearer alone
-    dict(RECORD, Authorization="Basic abc"),
-])
-def test_record_needs_its_key_AND_a_bearer(world, headers):
-    assert _get(world, headers=headers)[0] == 403
-
-
-def test_an_unset_key_admits_nobody(world):
-    world.app.config["RECORD_DASHBOARD_KEY"] = ""
-    assert _get(world, headers=dict(RECORD, **{"X-Service-Key": ""}))[0] == 403
-    assert _get(world)[0] == 403
-
-
-@pytest.mark.parametrize("path", ["/dashboard/events/obs-1", "/dashboard/patients/" + P + "/events",
-                                  "/loggkontroll/" + P])
-def test_record_is_confined_to_its_prefix(world, path):
-    assert _get(world, path=path)[0] == 403
-
-
-def test_record_cannot_post(world):
-    assert _get(world, method="post")[0] == 403
-
-
-def test_a_bearer_sso_refuses_is_401(world):
-    status, _, _ = _get(world, headers=dict(RECORD, Authorization="Bearer someone-else"))
-    assert status == 401
-
-
-def test_must_change_password_is_refused(world):
-    world.http.blob = _blob(must_change_password=True)
-    assert _get(world)[0] == 403
-
-
 def test_a_professional_at_another_unit_gets_the_same_404(world):
-    world.http.blob = _blob(affiliations=[{"role": "doctor", "care_unit_guid":
-                                           "cccccccc-1056-4000-8000-0000000000bb"}])
-    status, body, _ = _get(world)
-    assert status == 404 and body["error"] == "not_found"
+    ans = _judge(world, blob=_blob(affiliations=[
+        {"role": "doctor", "care_unit_guid": "cccccccc-1056-4000-8000-0000000000bb"}]))
+    assert ans.status == 404 and ans.body["error"] == "not_found"
+
+
+def test_a_missing_observation_is_the_same_404(world):
+    world.cdr.found = False
+    ans = _judge(world)
+    assert ans.status == 404 and ans.body["error"] == "not_found"
+    assert world.http.request_calls == []          # no CarePlan read for nothing
 
 
 def test_a_blocked_point_is_the_same_404(world, monkeypatch):
@@ -212,12 +198,35 @@ def test_a_blocked_point_is_the_same_404(world, monkeypatch):
     monkeypatch.setattr(dash, "sparr_state", lambda p: type("S", (), {"blocks": [B()],
                                                                        "checked": True})())
     monkeypatch.setattr(dash.ips_client, "filter_blocked_points", lambda pts, blocks: ([], []))
-    status, body, _ = _get(world)
-    assert status == 404 and body["error"] == "not_found"
+    ans = _judge(world)
+    assert ans.status == 404 and ans.body["error"] == "not_found"
+    assert world.http.request_calls == []
+
+
+def test_an_account_without_a_basis_is_refused_before_cdr1(world):
+    ans = _judge(world, blob=_blob(user_type="patient", affiliations=[]))
+    assert ans.status == 403 and ans.body["error"] == "no_basis"
+
+
+# ---------------------------------------------------------------- the door is gone (B12)
+
+def test_records_old_limit_door_is_closed_to_record(world):
+    """#1064 step 6: `/dashboard/record/` is no longer one of record's
+    on-behalf prefixes, so record's key and a bearer open nothing there."""
+    from app.auth import ON_BEHALF_SERVICES
+    assert not any(p.startswith("/dashboard/") for p in ON_BEHALF_SERVICES["record.pdhc"][1])
+    assert _get(world)[0] == 403
+    assert world.http.request_calls == []
+
+
+def test_the_route_no_longer_exists(world):
+    rules = {r.rule for r in world.app.url_map.iter_rules()}
+    assert not any(r.startswith("/dashboard/record/") for r in rules)
 
 
 def test_a_non_ascii_key_is_a_refusal_not_a_500(world):
     """compare_digest raises TypeError on a non-ASCII str; bytes it is."""
     from app.auth import _on_behalf_outcome
-    with world.app.test_request_context(PATH, headers=dict(RECORD, **{"X-Service-Key": "nyckel-åäö"})):
+    with world.app.test_request_context("/api/v1/journal/patients/" + P + "/encounters",
+                                        headers=dict(RECORD, **{"X-Service-Key": "nyckel-åäö"})):
         assert _on_behalf_outcome(world.app) is False

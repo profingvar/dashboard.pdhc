@@ -1035,3 +1035,20 @@ approved 2026-11-27.
 
 ## #1064 step 3 deployed 2026-11-27 (dormant)
 - 3d123fb overlay dash1064 (38 files, image :pre1064), pg_dump pre1064_20261127T223332Z.sql, `flask db upgrade` -> jrnl1064a. Four tables empty, no journal_cutover row; sync-vidimering refuses by name. Smokes green.
+
+## #1064 step 6 — record's limit door removed (B12), 2026-11-30
+- Callers checked first: `git grep dashboard/record` over every repo in the
+  workspace. The only code hits were dashboard's own route, its auth prefix and
+  its test; record's vidimering limits client went with record's journal code
+  (record 26af07e). ips.pdhc's admin.py hit is prose ("dashboard/record writes").
+- Removed `GET /dashboard/record/observations/<id>/limit`
+  (routes/dashboard.record_observation_limit) and `/dashboard/record/` from
+  `ON_BEHALF_SERVICES["record.pdhc"]`. The worklist keeps calling
+  `limit_verdict.observation_limit` in process (unchanged).
+- `test_record_limit_1056.py` -> `test_limit_verdict_1064.py`: the verdict,
+  inside, unknown-not-no-limit, other unit 404, missing 404, spärr 404, no
+  basis 403 against the FUNCTION; plus "the prefix is gone"/"the route is gone"
+  (both failed before the removal) and the non-ASCII key test on a live prefix.
+  Door-level key+bearer tests already exist in test_journal_gate_1064.py.
+- Suite 1478 -> 1471 passed, 13 skipped (17 door tests out, 10 in).
+- Deploy: code only (`--build`). No migration, no .env change.

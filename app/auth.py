@@ -351,9 +351,11 @@ KNOWN_SERVICES: dict[str, str] = {}
 #: exports, after the journal moved): /api/v1/journal/ and
 #: /api/v1/patient-extract/, GET only, same key + the person's bearer. Every
 #: route there applies the journal's D9 gate and spärr as that person.
-#: `/dashboard/record/` goes in #1064 step 6 (B12).
+#: The original `/dashboard/record/` prefix (the #1056 limit door for record's
+#: worklist) was removed in #1064 step 6 (B12): the worklist lives here and
+#: calls app/dashboard/limit_verdict.observation_limit in process.
 ON_BEHALF_SERVICES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "record.pdhc": ("RECORD_DASHBOARD_KEY", ("/dashboard/record/", "/api/v1/journal/",
+    "record.pdhc": ("RECORD_DASHBOARD_KEY", ("/api/v1/journal/",
                                              "/api/v1/patient-extract/")),
 }
 
