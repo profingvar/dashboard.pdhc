@@ -1104,3 +1104,78 @@ approved 2026-11-27.
 - Deploy: `--build`, `flask db upgrade` -> jrnl1065b. No env, no cron.
 - NOT verified: sso's real /api/registry/roles answering dashboard's bearer
   over the network (only the fake); a real cdr1 failing between the two writes.
+
+## #1066 one entry: the open patient's menu row and "Dokument och utlämnanden" (2026-12-02, local)
+- Operator decision 2026-12-02 (plans/dashboard_entry): the doctor chooses the
+  patient once, here. Nothing moves from record.pdhc (step 4 waits).
+- `GET /patient/<g>/dokument` (app/routes/documents.py): a shell of links to
+  record.pdhc's existing pages for the same guid — översikt (/patient/<g>),
+  labbsvar, patientoversikt, utskrivningsrapport, utdrag, utlamnanden — plus
+  dashboard's own Loggkontroll (record has no per-patient log PAGE, only the
+  API loggkontroll reads). Reads no patient data, audits no read (like
+  /dashboard/view). Shown to SU or doctor/nurse (loggkontroll.record_base, the
+  basis the record button already used); otherwise a named refusal; a blank
+  RECORD_URL is named. A non-canonical guid is 404.
+- Menu rules: base.html is two rows in a sticky header. Top row starts with
+  "PDHC / services" and holds only global choices; the top-row "Journal" moved
+  to the SECOND row (app/patient_nav.py, a context processor), shown only on a
+  page whose URL names a patient (blueprints dashboard, charts, documents,
+  journal, vidimering, loggkontroll, invite; never /api/). Items: Patientens
+  dashboard (/dashboard/view/<g>), Journal (when live and doctor/nurse/SU),
+  Dokument och utlämnanden. Neither row wraps: nowrap + horizontal scroll,
+  outranking pdhc.css's narrow-screen column layout.
+- Journal page: "Utdrag och utlämnanden i record.pdhc" replaced by
+  "Dokument och utlämnanden" (the tab); the per-encounter "Utskrivningsrapport
+  (EEHRxF)" button stays. The journal pilot line no longer says "syntetiska
+  patienter".
+- Tests: test_patient_nav_1066.py (20); test_loggkontroll_1045 asserts the
+  Journal link in the second row. Suite (app/tests + tests, run in a clean
+  worktree of HEAD + this change, because #1067/#1068 work was uncommitted in
+  this tree at the same time): 1561 -> 1581 passed. Controls, each failed:
+  base.html at HEAD 12, second row always rendered 1, blueprint filter off 1,
+  journal-page link at HEAD 1.
+- Deploy: code only (--build). No migration, no env (RECORD_URL exists,
+  default https://record.pdhc.se). Deploy BEFORE record's #1066 change.
+- NOT verified: real phone/iPad rendering (CSS only reasoned, not looked at).
+
+## #1067 — start page: the doctor's patient list (2026-12-02, local, commit ad9a178)
+
+Operator decision 2026-12-02 (plans/dashboard_entry, step 2). Local only, not deployed.
+- /select ("Mina patienter") sorts ALPHABETICALLY: family name, then given name,
+  case-insensitive, Swedish order (å ä ö after z); a row without a name last, by
+  guid. Was "latest data first" (#578). eps roster rows now carry family/given.
+- Light yellow row + short text (app/journal/waiting.py), all from dashboard's own
+  journal tables, bulk reads (5 SQL queries per page whatever N):
+  signeringsbehov = journal_provenance, current version created by me at a unit
+  I am affiliated to now, no `signerad` on it, not voided;
+  att vidimera = journal_task requested, owner me OR unit where I am läkare (the
+  worklist's mina+enhet); olästa meddelanden = journal_recipient for my addresses,
+  not my own, no read/acknowledged inbox_event.
+- Spärr: pending tasks and inbox posts pass the same eps care-access-check as
+  their pages before they count (one call per distinct patient/reader unit/author
+  unit, budget 40, stop at the first failure). A refusal is neither counted nor
+  hinted. Signing needs no check (own writing, own unit: eps zone 1).
+- Unknown is never nothing: eps check down, budget exhausted, source unreadable,
+  or the journal dormant -> banner naming the source and "?" on every unmarked
+  row (every row, so no patient is singled out).
+- Start page: the patient list is everyone's default; the inbox is a choice (C7)
+  for anyone with an address, läkare/sjuksköterska included (inbox_start_fixed
+  now always False). SU break-glass unchanged; an SU's list has no markers.
+- The vidimering tasks are as the last sync left them (the page does not read
+  cdr1's feed). Open question for operator review: run a bounded sync on the start page?
+- Tests: test_start_patient_list_1067.py 26; three older tests changed (order,
+  start page). Suite 1621 passed, 13 skipped (with #1066/#1068 uncommitted work
+  in the tree). Controls: old sort -> ordering tests fail; Undetermined read as
+  "not allowed" + swallowed source error -> both unknown tests fail.
+- Deploy: code only, no migration, no env key.
+- NOT verified: real phone rendering (CSS reasoned only).
+- Commit note: ad9a178 also swept in four #1066 files that were already staged
+  in the shared index (patient_nav.py, routes/documents.py, documents.html,
+  test_patient_nav_1066.py).
+
+## 2026-12-02 #1068 — "Beställ vård" URL builder (LOCAL, not deployed)
+
+- `app/services/order_care_link.py::order_care_url(patient_guid, unit_guid=None)` -> `<REQUEST_BASE_URL>/service-requests/create?patient=<guid>[&org=<unit guid>]`, or None. Base = the REQUEST_BASE_URL dashboard already uses (`request_client.resolve_base_url`: config, then environment); unset or non-http -> None, so the caller shows no button (no fabricated default, #833). A non-guid patient (e.g. a personnummer) -> None; a non-guid unit is dropped. Unit: pass the journal access `Decision.unit_guid` where the page has it, else nothing (request then picks the unit itself).
+- The button is NOT wired: it goes into #1066's second (patient) row once that lands.
+- request.pdhc does not trust the link: it preselects only a patient in its own list for the unit and user, and re-checks on POST (request cbfbdd4).
+- Tests: `app/tests/test_order_care_link_1068.py` (14 passed). Full suite not attributable while #1066/#1067 are mid-edit in the same tree (11 failures, all in their files).
