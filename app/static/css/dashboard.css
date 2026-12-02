@@ -17,7 +17,7 @@ main { max-width: 1600px; }
   gap: 1rem;
   grid-template-columns: minmax(0, 1fr);
   /* Operator 2026-12-02: particulars, then the PLAN (metro map), then the EPS
-     summary as wide as the page, then events. The shared card (_patientkort)
+     summary, then events. The shared card (_patientkort)
      is not changed: its two halves are lifted into this grid with
      display:contents, so .pk-side and .pk-main become grid items here. */
   grid-template-areas: "side" "plan" "eps" "events";
@@ -25,7 +25,7 @@ main { max-width: 1600px; }
 .dash-pk-host, .dash-pk-host > [data-role="body"], .dash-pk-host .pk { display: contents; }
 .dash-pk-host > .dash-status { grid-area: side; }
 .dash-pk-host .pk-side { grid-area: side; position: static; align-self: start; }
-.dash-pk-host .pk-main { grid-area: eps; }
+.dash-pk-host .pk-main { grid-area: eps; align-self: start; min-width: 0; }
 .dash-plan   { grid-area: plan; }
 .dash-events { grid-area: events; }
 .ev-series { margin-top: 0.75rem; min-width: 0; }
@@ -34,7 +34,9 @@ main { max-width: 1600px; }
 @media (min-width: 1000px) {
   .dash-grid {
     grid-template-columns: minmax(17rem, 24rem) minmax(0, 1fr);
-    grid-template-areas: "side plan" "eps eps" "events events";
+    /* Operator 2026-12-02 (correction): the EPS summary is as wide as the
+       patient card and sits beside Händelser, which is as wide as Plan. */
+    grid-template-areas: "side plan" "eps events";
   }
   .dash-plan { align-self: stretch; }
 }
