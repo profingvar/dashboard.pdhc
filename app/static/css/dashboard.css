@@ -16,19 +16,21 @@ main { max-width: 1600px; }
   display: grid;
   gap: 1rem;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "card" "plan" "events" "series";
+  grid-template-areas: "card" "plan" "events";
 }
 .dash-pk-host { grid-area: card; }
 .dash-plan   { grid-area: plan; }
 .dash-events { grid-area: events; }
-.dash-series { grid-area: series; }
+.ev-series { margin-top: 0.75rem; min-width: 0; }
+.ev-series h3 { margin: 0 0 0.4rem; font-size: 1rem; }
 
 @media (min-width: 1000px) {
   .dash-grid {
     grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
-    grid-template-areas: "card card" "plan events" "series series";
+    grid-template-areas: "card card" "plan events";
   }
-  .dash-plan, .dash-events { max-height: 60vh; }
+  .dash-plan { max-height: 60vh; }
+  .dash-plan { align-self: start; }
 }
 
 .dash-panel {

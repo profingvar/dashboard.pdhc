@@ -467,3 +467,15 @@ def test_a_ONE_SIDED_limit_still_draws_its_band():
     assert "if (hasLo || hasHi)" in plugin
     assert "hasHi ? y.getPixelForValue(band.hi) : area.top" in plugin
     assert "hasLo ? y.getPixelForValue(band.lo) : area.bottom" in plugin
+
+
+def test_the_graph_sits_under_the_list_and_the_details_under_the_graph():
+    """Operator 2026-12-02: choose a reading -> its graph directly below the
+    list, then the data point's details below the graph."""
+    html = _page().get_data(as_text=True)
+    events = html.index('id="panel-events"')
+    lst = html.index('data-role="ev-list"')
+    graph = html.index('id="panel-series"')
+    detail = html.index('data-role="ev-detail"')
+    assert events < lst < graph < detail
+    assert html.count('id="panel-series"') == 1

@@ -75,38 +75,40 @@
         <div class="ev-spacer" data-role="ev-spacer"></div>
       </div>
       <div data-role="ev-banners" class="dash-banners"></div>
+      {# Operator 2026-12-02: the chosen reading's graph sits directly under the
+         list, and the data point's details under the graph. #}
+      <section class="ev-series" id="panel-series" aria-labelledby="series-heading">
+        <h3 id="series-heading">Tidsserie</h3>
+        <div class="dash-status" data-role="status" role="status">Välj en händelse för att visa dess tidsserie.</div>
+        <div data-role="body" hidden>
+          <div class="ser-head">
+            <div>
+              <strong data-role="ser-name"></strong>
+              <div class="plan-meta" data-role="ser-code"></div>
+            </div>
+            <dl class="ser-stats" data-role="ser-stats"></dl>
+          </div>
+          <div class="ser-tools">
+            <div class="ser-units" data-role="ser-units" role="group" aria-label="Enhet"></div>
+            <div class="ser-range" role="group" aria-label="Tidsintervall">
+              <button type="button" class="dash-toggle ser-btn" data-days="7" aria-pressed="false">7 d</button>
+              <button type="button" class="dash-toggle ser-btn" data-days="30" aria-pressed="false">30 d</button>
+              <button type="button" class="dash-toggle ser-btn" data-days="90" aria-pressed="false">90 d</button>
+              <button type="button" class="dash-toggle ser-btn" data-days="all" aria-pressed="true">Allt</button>
+            </div>
+            <a class="dash-toggle ser-btn" data-role="ser-csv" href="#">Exportera CSV</a>
+          </div>
+          <div data-role="ser-notes" class="dash-banners"></div>
+          <div class="ser-canvas"><canvas data-role="ser-canvas" role="img" aria-label="Tidsserie"></canvas></div>
+          <p class="dash-note" data-role="ser-legend"></p>
+        </div>
+      </section>
       <section class="ev-detail" data-role="ev-detail" aria-live="polite" aria-label="Vald händelse">
         <p class="dash-status">Välj en rad för att se dess proveniens.</p>
       </section>
     </div>
   </section>
 
-  <section class="dash-panel dash-series" id="panel-series" aria-labelledby="series-heading">
-    <h2 id="series-heading">Tidsserie</h2>
-    <div class="dash-status" data-role="status" role="status">Välj en händelse för att visa dess tidsserie.</div>
-    <div data-role="body" hidden>
-      <div class="ser-head">
-        <div>
-          <strong data-role="ser-name"></strong>
-          <div class="plan-meta" data-role="ser-code"></div>
-        </div>
-        <dl class="ser-stats" data-role="ser-stats"></dl>
-      </div>
-      <div class="ser-tools">
-        <div class="ser-units" data-role="ser-units" role="group" aria-label="Enhet"></div>
-        <div class="ser-range" role="group" aria-label="Tidsintervall">
-          <button type="button" class="dash-toggle ser-btn" data-days="7" aria-pressed="false">7 d</button>
-          <button type="button" class="dash-toggle ser-btn" data-days="30" aria-pressed="false">30 d</button>
-          <button type="button" class="dash-toggle ser-btn" data-days="90" aria-pressed="false">90 d</button>
-          <button type="button" class="dash-toggle ser-btn" data-days="all" aria-pressed="true">Allt</button>
-        </div>
-        <a class="dash-toggle ser-btn" data-role="ser-csv" href="#">Exportera CSV</a>
-      </div>
-      <div data-role="ser-notes" class="dash-banners"></div>
-      <div class="ser-canvas"><canvas data-role="ser-canvas" role="img" aria-label="Tidsserie"></canvas></div>
-      <p class="dash-note" data-role="ser-legend"></p>
-    </div>
-  </section>
 
 </div>
 {% endblock %}
