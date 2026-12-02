@@ -1179,3 +1179,8 @@ Operator decision 2026-12-02 (plans/dashboard_entry, step 2). Local only, not de
 - The button is NOT wired: it goes into #1066's second (patient) row once that lands.
 - request.pdhc does not trust the link: it preselects only a patient in its own list for the unit and user, and re-checks on POST (request cbfbdd4).
 - Tests: `app/tests/test_order_care_link_1068.py` (14 passed). Full suite not attributable while #1066/#1067 are mid-edit in the same tree (11 failures, all in their files).
+
+## #1066-#1068 deployed 2026-12-02
+- dashboard 9ee63e1..14240e6 (overlay dash1066), record f7cb763 (rec1066), request cbfbdd4 (req1068, app+worker) after rc15 set DASHBOARD_BASE_URL. No migrations.
+- Smokes green before and after; record smoke 20/20; request login with a foreign next= goes only to sso with request's own callback.
+- Remaining: operator browser test.
