@@ -241,6 +241,12 @@ def create_app(config=None):
     # #1045 — loggkontroll: who read or changed the open patient's data.
     from app.routes.loggkontroll import bp as loggkontroll_bp
     app.register_blueprint(loggkontroll_bp)
+    # #1066 — "Dokument och utlämnanden": the open patient's record.pdhc
+    # pages, and the menu's second row for the open patient.
+    from app.routes.documents import bp as documents_bp
+    app.register_blueprint(documents_bp)
+    from app import patient_nav as _patient_nav
+    app.context_processor(_patient_nav.context)
     register_metadata(app)
 
     # #1064 — the journal (moved from record.pdhc): pages, writes, the

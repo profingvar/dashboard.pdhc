@@ -120,9 +120,10 @@ def shows_link(blob: dict | None) -> bool:
 RECORD_ROLES = frozenset({"doctor", "nurse"})
 
 
-def record_link(blob: dict | None, guid: str) -> str:
-    """The record.pdhc journal URL for this patient, or "" when the viewer
-    is neither an SU nor a doctor/nurse anywhere, or RECORD_URL is blank."""
+def record_base(blob: dict | None) -> str:
+    """record.pdhc's public base URL (a LINK for the browser), or "" when the
+    viewer is neither an SU nor a doctor/nurse anywhere, or RECORD_URL is
+    blank. #1066: the open patient's "Dokument och utlämnanden" uses it."""
     base = str(current_app.config.get("RECORD_URL") or "").rstrip("/")
     blob = blob if isinstance(blob, dict) else {}
     if not base:
@@ -131,7 +132,14 @@ def record_link(blob: dict | None, guid: str) -> str:
         blob.get("user_type") == "professional" and any(
             isinstance(a, dict) and str(a.get("role") or "").lower() in RECORD_ROLES
             for a in blob.get("affiliations") or []))
-    if not ok:
+    return base if ok else ""
+
+
+def record_link(blob: dict | None, guid: str) -> str:
+    """The record.pdhc journal URL for this patient, or "" when the viewer
+    is neither an SU nor a doctor/nurse anywhere, or RECORD_URL is blank."""
+    base = record_base(blob)
+    if not base:
         return ""
     # #1064: once the journal has moved here (a journal_cutover row exists),
     # the link opens dashboard's OWN journal page; record.pdhc keeps the

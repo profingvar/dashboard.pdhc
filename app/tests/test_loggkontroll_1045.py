@@ -484,13 +484,13 @@ def test_mutation_control_a_swallowed_failure_is_caught(c, up, monkeypatch):
 
 def test_live_journal_is_reachable_from_the_patient_page_1065(c, up, monkeypatch):
     """#1065 navigation: once the journal lives here, the patient page offers
-    'Journal' (button and top bar) and 'Ny vårdplansnotering' straight to the
-    form, not 'Journal och utdrag' to record."""
+    'Journal' (button and, since #1066, the patient's second menu row) and
+    'Ny vårdplansnotering' straight to the form, not 'Journal och utdrag'."""
     import app.journal.access as acc
     monkeypatch.setattr(acc, "journal_active", lambda: True)
     html = _open(c).get_data(as_text=True)                     # nurse at the unit
     assert f'href="/journal/patient/{P1}">Journal</a>' in html
-    assert f'id="journal-nav" ' in html and f'href="/journal/patient/{P1}" id="journal-nav"' in html
+    assert f'href="/journal/patient/{P1}" id="journal-nav">Journal</a>' in html
     assert f'href="/journal/patient/{P1}/vardplan">Ny vårdplansnotering</a>' in html
     assert "Journal och utdrag" not in html
     up.blob = _blob(affiliations=[{"affiliation_guid": "x", "role": "other_care",

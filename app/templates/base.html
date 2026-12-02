@@ -14,11 +14,25 @@
   .concept-picker label { background: var(--card-bg); border: 1px solid var(--border); padding: 0.2rem 0.6rem; border-radius: 5px; cursor: pointer; font-size: 0.92em; }
   .concept-picker input { margin-right: 0.3rem; }
   .concept-picker input:checked + span { color: var(--primary); font-weight: 600; }
+  /* #1066 menu rules (operator 2026-12-02): two rows, neither ever wraps —
+     at phone or iPad width a row scrolls sideways inside itself. The class
+     outranks pdhc.css's narrow-screen `nav { flex-direction: column }`. */
+  .pdhc-bars { position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+  nav.pdhc-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center;
+    justify-content: flex-start; gap: 1rem; overflow-x: auto; white-space: nowrap;
+    position: static; box-shadow: none; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+  nav.pdhc-row > * { flex: 0 0 auto; }
+  nav.pdhc-sub { background: var(--primary-dark); padding: 0.3rem 1.25rem; gap: 1.1rem; }
+  nav.pdhc-sub a { color: white; font-size: 0.85rem; opacity: 0.9; }
+  nav.pdhc-sub a.active { opacity: 1; font-weight: 700; text-decoration: underline; }
 </style>
 {% block head %}{% endblock %}
 </head>
 <body>
-<nav style="display:flex;align-items:center;gap:1rem;">
+<header class="pdhc-bars">
+{# #1066 menu rules: the top row starts with "PDHC / services" and holds only
+   GLOBAL choices; the open patient's choices are on the second row below. #}
+<nav class="pdhc-row pdhc-top" id="nav-top">
   <a href="https://www.pdhc.se/services.html" style="color:white;font-size:0.9rem;">PDHC / services</a>
   <a href="{{ url_for('picker.select') }}" style="color:white;font-weight:700;font-size:1rem;{% if request.path in ['/select', '/'] %}text-decoration:underline;{% endif %}">choose patient</a>
   {# The "Dashboard" link to /nurse was removed 2026-12-02 (operator): /nurse is
@@ -35,11 +49,7 @@
   {# #1065: the journal's inbox. The number is unread posts addressed to me
      that pass the spärr check (each read asks eps), so it is fetched at most
      once per two minutes per tab; a failed read shows "?", never 0. #}
-  {# Journal for the OPEN patient: shown on pages that computed record_url
-     (charts, dashboard) once the journal lives here (#1064/#1065). #}
-  {% if record_url is defined and record_url and record_url.startswith('/journal/') %}
-  <a href="{{ record_url }}" id="journal-nav" style="color:white;font-size:0.9rem;">Journal</a>
-  {% endif %}
+  {# "Journal" for the open patient moved to the second row (#1066). #}
   {% if g.current_user %}
   <a href="/journal/inkorg" id="inbox-nav" style="color:white;font-size:0.9rem;{% if request.path.startswith('/journal/inkorg') %}text-decoration:underline;{% endif %}">Inkorg<span id="inbox-nav-count"></span></a>
   {% endif %}
@@ -55,6 +65,15 @@
     <a href="{{ url_for('auth.logout') }}" class="btn btn-secondary btn-sm">Logout</a>
   </div>
 </nav>
+{# #1066: the second row, only when a patient is open (app/patient_nav.py).
+   Every link carries the patient's guid, never a personnummer. #}
+{% if patient_nav %}
+<nav class="pdhc-row pdhc-sub" id="nav-patient" aria-label="Den öppna patienten" lang="sv">
+  {% for it in patient_nav %}<a href="{{ it.href }}" id="{{ it.id }}"{% if it.active %} class="active" aria-current="page"{% endif %}>{{ it.label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+</header>
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
     <div style="max-width:1200px;margin:0.5rem auto 0;padding:0 1.25rem;">

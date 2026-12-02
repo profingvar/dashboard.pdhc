@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{# #1066: the open patient's documents and disclosures. Links to record.pdhc's
+   existing pages for the same patient guid; nothing is read here. #}
+{% block title %}Dokument och utlämnanden · dashboard{% endblock %}
+{% block h1 %}Dokument och utlämnanden{% endblock %}
+{% block head %}
+<style>
+  .doc-list { list-style: none; padding: 0; margin: 0.5rem 0; }
+  .doc-list li { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+  .doc-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: 1rem; }
+  .doc-muted { color: var(--text-muted); font-size: 0.9rem; }
+  #documents .refusal { color: var(--danger); font-weight: 600; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="card" lang="sv" id="documents">
+  <p class="doc-muted">Patient (plattforms-id) <span class="monospace">{{ patient_guid }}</span>.
+  Sidorna nedan finns i record.pdhc, för samma patient; du behöver inte välja patienten igen.
+  Varje export och varje utdrag registreras som ett utlämnande.</p>
+  {% if links %}
+  <ul class="doc-list">
+    {% for l in links %}
+    <li><a id="{{ l.id }}" href="{{ l.href }}">{{ l.label }}</a><br><span class="doc-muted">{{ l.text }}</span></li>
+    {% endfor %}
+    {% if can_review_log %}
+    <li><a id="doc-loggkontroll" href="{{ url_for('loggkontroll.page', guid=patient_guid) }}">Loggkontroll</a><br>
+    <span class="doc-muted">Vem som har läst eller ändrat patientens uppgifter, i alla tjänster.</span></li>
+    {% endif %}
+  </ul>
+  {% elif not record_configured %}
+  <p class="refusal" id="documents-unavailable">RECORD_URL är tom i dashboard.pdhc, så länkarna till record.pdhc kan inte visas.</p>
+  {% else %}
+  <p class="refusal" id="documents-refused">Dokument och utlämnanden tas av läkare eller sjuksköterska vid patientens vårdenhet, eller av systemadministratör.</p>
+  {% if can_review_log %}<p><a id="doc-loggkontroll" href="{{ url_for('loggkontroll.page', guid=patient_guid) }}">Loggkontroll</a></p>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}
