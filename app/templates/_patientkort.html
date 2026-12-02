@@ -103,12 +103,15 @@
     {%- else %}
     <p class="pk-empty">Inga registrerade diagnoser.</p>
     {%- endif %}
+    {#- A host page may offer registering a new diagnosis (dashboard -> icd11.pdhc,
+        operator 2026-12-02). The host builds the URL; eps passes none. #}
+    {%- if new_diagnosis_url %}
+    <p class="pk-act"><a class="btn btn-sm" id="pk-new-diagnosis" href="{{ new_diagnosis_url }}">Registrera ny diagnos</a></p>
+    {%- endif %}
   </section>
 
-  <footer class="pk-foot">
-    <span>GUID <code class="pk-id" title="Markera för att kopiera">{{ pk.ids.guid }}</code></span>
-    {%- if pk.ids.fhir_id %}<span>FHIR-id <code class="pk-id" title="Markera för att kopiera">{{ pk.ids.fhir_id }}</code></span>{% endif %}
-  </footer>
+  {#- GUID and FHIR-id are no longer printed on the card (operator 2026-12-02):
+      they are in the provenance shown on hover. #}
   </div>
 
   <div class="pk-card pk-main">

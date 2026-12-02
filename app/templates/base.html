@@ -34,7 +34,7 @@
    GLOBAL choices; the open patient's choices are on the second row below. #}
 <nav class="pdhc-row pdhc-top" id="nav-top">
   <a href="https://www.pdhc.se/services.html" style="color:white;font-size:0.9rem;">PDHC / services</a>
-  <a href="{{ url_for('picker.select') }}" style="color:white;font-weight:700;font-size:1rem;{% if request.path in ['/select', '/'] %}text-decoration:underline;{% endif %}">choose patient</a>
+  <a href="{{ url_for('picker.select') }}" style="color:white;font-weight:700;font-size:1rem;{% if request.path in ['/select', '/'] %}text-decoration:underline;{% endif %}">Välj patient</a>
   {# The "Dashboard" link to /nurse was removed 2026-12-02 (operator): /nurse is
      nurse/admin only, so a doctor got 403. The patient's dashboard is reached
      by choosing the patient. #}
@@ -62,7 +62,7 @@
     {% endif %}
     {# #988 item 8: no inline colour. `.btn-secondary` is dark text on light grey;
        an inline `color:white` put white text on that light grey (unreadable). #}
-    <a href="{{ url_for('auth.logout') }}" class="btn btn-secondary btn-sm">Logout</a>
+    <a href="{{ url_for('auth.logout') }}" class="btn btn-secondary btn-sm">Logga ut</a>
   </div>
 </nav>
 {# #1066: the second row, only when a patient is open (app/patient_nav.py).

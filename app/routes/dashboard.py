@@ -309,6 +309,26 @@ _PK_UNAVAILABLE = {
 }
 
 
+def _new_diagnosis_url(guid: str):
+    """"Registrera ny diagnos" on the card (operator 2026-12-02): icd11.pdhc's
+    registration page with this patient preselected. Only the patient guid,
+    never a personnummer; shown to SU or a doctor/nurse (the record_base basis);
+    icd11 re-checks access itself. Unset ICD11_BASE_URL -> no button."""
+    import uuid
+    from flask import g as _g
+    from app.routes.loggkontroll import record_base
+    from app.services.icd11_client import resolve_base_url
+    base = (resolve_base_url() or "").strip().rstrip("/")
+    if not base.startswith(("https://", "http://")):
+        return None
+    if not record_base(getattr(_g, "access_blob", None)):
+        return None
+    try:
+        return f"{base}/?patient={uuid.UUID(str(guid))}"
+    except (ValueError, TypeError):
+        return None
+
+
 @bp.get("/patients/<guid>/patientkort")
 @dashboard_patient_read(org_lookup=_org_lookup)
 def patient_patientkort(guid: str):
@@ -334,7 +354,8 @@ def patient_patientkort(guid: str):
     else:
         state = "ok" if pk is not None else "not_found"
     if state == "ok":
-        return render_template("_patientkort.html", pk=pk)
+        return render_template("_patientkort.html", pk=pk,
+                               new_diagnosis_url=_new_diagnosis_url(guid))
     status, message, hint = _PK_UNAVAILABLE[state]
     from flask import g as _g
     _g._audit_payload_snapshot = {

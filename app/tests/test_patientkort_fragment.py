@@ -26,7 +26,7 @@ APP_DIR = Path(__file__).resolve().parents[1]
 #: shared card is made in eps and re-copied; this makes drift visible.
 SHARED = {
     "templates/_patientkort.html":
-        "02a04d59b60bde2c84e68ac443b4646585d2617aadabece6acfd8d328559fecf",
+        "c413e95cc0d50b8633e75108665981ccba03bd4efbd2f6ee28ea64bd7c6d5bd7",
     "static/css/patientkort.css":
         "279b3cc19a52ac14b3b80e3eb337216cf9d37e2292f389fa16b4e00acda6e73a",
 }
@@ -238,3 +238,36 @@ def test_shared_card_files_are_the_recorded_copy(rel, digest):
     assert hashlib.sha256((APP_DIR / rel).read_bytes()).hexdigest() == digest, (
         f"{rel} drifted from eps.pdhc's copy: change it in eps, re-copy it, "
         "and update SHARED")
+
+
+# ── operator 2026-12-02: no printed ids; "Registrera ny diagnos" ─────────
+
+PG = "0b5c6a1e-6f43-4d6f-9a51-3a2f2b8e00aa"
+
+
+def _get_guid(app, monkeypatch, icd11):
+    _wire(monkeypatch, pk=pk_fixture())
+    monkeypatch.setattr(dash.cdr1_client, "build_client", lambda: _Cdr1([{"guid": PG}]))
+    app.config["ICD11_BASE_URL"] = icd11
+    if not icd11:
+        monkeypatch.delenv("ICD11_BASE_URL", raising=False)
+    with app.test_client() as c:
+        return c.get(f"/dashboard/patients/{PG}/patientkort").get_data(as_text=True)
+
+
+def test_the_card_prints_neither_guid_nor_fhir_id(monkeypatch):
+    html = _get_guid(_app(), monkeypatch, "https://icd11.test")
+    assert "pk-foot" not in html and "FHIR-id" not in html and ">GUID<" not in html
+    # the FHIR id stays reachable in the provenance pop-over (hover), by design
+    assert 'class="pk-pop' in html or "pk-p-1" in html
+
+
+def test_the_card_offers_registering_a_new_diagnosis_in_icd11(monkeypatch):
+    html = _get_guid(_app(), monkeypatch, "https://icd11.test")
+    assert (f'id="pk-new-diagnosis" href="https://icd11.test/?patient={PG}">'
+            "Registrera ny diagnos</a>") in html
+
+
+def test_no_icd11_base_url_no_diagnosis_button(monkeypatch):
+    html = _get_guid(_app(), monkeypatch, "")
+    assert "pk-new-diagnosis" not in html
