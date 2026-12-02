@@ -988,3 +988,5 @@ NOT deployed (ips.pdhc's route is committed as e1d8ac5, also not deployed).
 - 2026-12-02 /Users/martiningvar/T7_sidewinder/dashboard.pdhc/app/routes/dashboard.py, app/tests/test_dashboard_routes.py — a patient with no data yet opens (eps decides who is listed where)
 
 - 2026-12-02 shared patient card re-copied from eps (author shown on chips and entries), pins updated
+
+- 2026-12-02 app/services/eps_roster.py, app/routes/picker.py, app/services/invite_client.py (params), app/tests/test_picker_roster_1050.py — archived eps patients dropped from the picker, cdr1 rows included

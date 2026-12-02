@@ -87,15 +87,16 @@ def _post(step: str, url: str, body: dict, ok: tuple[int, ...]) -> tuple[int, di
     raise InviteError(step, code, r.status_code)
 
 
-def _get(step: str, url: str) -> tuple[int, dict | list, dict]:
+def _get(step: str, url: str, params: dict | None = None) -> tuple[int, dict | list, dict]:
     """GET with the professional's bearer. Returns (status, body, headers)
     on 200; a named InviteError otherwise (404 -> `patient_not_found`)."""
     token = _bearer()
     if not token:
         raise InviteError(step, "no_bearer")
     try:
+        kw = {"params": params} if params else {}
         r = requests.get(url, headers=_headers(token), timeout=DEFAULT_TIMEOUT,
-                         allow_redirects=False)
+                         allow_redirects=False, **kw)
     except requests.RequestException:
         raise InviteError(step, "unavailable")
     try:

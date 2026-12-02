@@ -61,6 +61,9 @@ def _merge(cdr_rows: list[dict], roster: eps_roster.Roster) -> list[dict]:
         if not guid:
             continue
         key = guid.lower()
+        if key in roster.archived:
+            # Archived in eps: not current for care, on no list (2026-12-02).
+            continue
         eps = roster.patients.get(key)
         out[key] = {
             "guid": guid,

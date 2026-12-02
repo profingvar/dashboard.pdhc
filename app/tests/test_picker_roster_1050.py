@@ -106,6 +106,7 @@ class Fake:
                      "last_observed_at": "2026-11-19T08:00:00+00:00"}]
         self.eps_down = None     # None | Exception | int status
         self.eps_down_units = set()
+        self.queries = []        # (url without query, query string)
 
     def eps_roster_calls(self):
         return [c for c in self.calls if "/api/v1/clinics/" in c[1]]
@@ -115,6 +116,8 @@ class Fake:
 
     def get(self, url, headers=None, params=None, timeout=None, **kw):
         headers = dict(headers or {})
+        query = "&".join(f"{k}={v}" for k, v in (params or {}).items())
+        self.queries.append((url, query))
         self.calls.append(("GET", url, headers))
         if url == f"{SSO}/api/auth/me/service":
             if headers.get("Authorization") != f"Bearer {TOKEN}":
@@ -136,7 +139,10 @@ class Fake:
                 return _Resp(403, {"error": "not_affiliated"})
             if unit not in self.rosters:
                 return _Resp(404, {"error": "Clinic not found"})
-            return _Resp(200, self.rosters[unit])
+            rows = self.rosters[unit]
+            if query != "include_archived=true":
+                rows = [p for p in rows if not p.get("archived_at")]
+            return _Resp(200, rows)
         m = re.fullmatch(rf"{EPS}/api/v1/patients/([^/]+)/(state|clinics|blocks)", url)
         if m:
             guid, what = m.groups()
@@ -455,3 +461,14 @@ def test_the_eps_fan_out_is_bounded(c, up):
     html = c.get("/select").get_data(as_text=True)
     assert len(up.eps_roster_calls()) == MAX_UNITS
     assert 'id="eps-truncated"' in html
+
+
+def test_an_ARCHIVED_patient_is_on_no_list_even_with_cdr1_data(c, up):
+    """Operator 2026-12-02: archived in eps = not current for care. The eps
+    roster drops them, and a cdr1 row for one (it has data) is dropped too."""
+    up.rosters[UNIT_A][0]["archived_at"] = "2026-12-02T15:09:31+00:00"   # P_BOTH
+    rows = _rows(c.get("/select").get_data(as_text=True))
+    assert P_BOTH not in rows
+    assert P_EPS in rows and P_CDR in rows                  # the controls
+    asked = [q for u, q in up.queries if "/api/v1/clinics/" in u]
+    assert asked and all(q == "include_archived=true" for q in asked)

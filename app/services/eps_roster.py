@@ -60,6 +60,10 @@ class Roster:
     #: units refused by eps (403): eps disagrees that the caller is affiliated
     units_refused: int = 0
     truncated: bool = False
+    #: guids eps marks ARCHIVED at the asked units (operator 2026-12-02: an
+    #: archived patient is on no patient list). Never in `patients`; the
+    #: picker also drops cdr1 rows for them.
+    archived: set = field(default_factory=set)
 
 
 def caller_units(blob: dict | None) -> list[dict]:
@@ -95,7 +99,8 @@ def read_roster(units: list[dict]) -> Roster:
     for u in units:
         r.units_asked += 1
         try:
-            _, data, _ = ic._get("eps", f"{base}/api/v1/clinics/{u['guid']}/patients")
+            _, data, _ = ic._get("eps", f"{base}/api/v1/clinics/{u['guid']}/patients",
+                                 params={"include_archived": "true"})
         except ic.InviteError as e:
             if e.status == 403:
                 r.units_refused += 1
@@ -113,6 +118,9 @@ def read_roster(units: list[dict]) -> Roster:
                 continue
             g = str(p.get("guid") or "").strip().lower()
             if not g:
+                continue
+            if p.get("archived_at"):
+                r.archived.add(g)
                 continue
             row = r.patients.get(g)
             if row is None:
