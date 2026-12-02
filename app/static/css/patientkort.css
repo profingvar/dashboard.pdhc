@@ -388,3 +388,6 @@ span.pk-p { display: inline-block; max-width: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .pk-chip, .pk-t { transition: background-color .15s, color .15s; }
 }
+
+/* "Ändra" in the Patientsammanfattning heading (operator 2026-12-02). */
+.pk-h .pk-edit { margin-left: auto; font-size: 0.8rem; font-weight: 600; text-transform: none; letter-spacing: 0; }

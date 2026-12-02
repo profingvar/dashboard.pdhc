@@ -329,6 +329,30 @@ def _new_diagnosis_url(guid: str):
         return None
 
 
+def _edit_summary_url(guid: str):
+    """"Ändra" on the card's Patientsammanfattning (operator 2026-12-02): eps's
+    edit page for this patient, with the way BACK to this dashboard view. Same
+    viewers as "Registrera ny diagnos" (SU or a doctor/nurse); eps re-checks
+    the care unit itself and only accepts a return URL on an allowed origin.
+    Unset EPS_PUBLIC_URL (default https://eps.pdhc.se) -> no button."""
+    import uuid
+    from urllib.parse import quote
+    from flask import current_app, g as _g
+    from app.routes.loggkontroll import record_base
+    eps = str(current_app.config.get("EPS_PUBLIC_URL") or "").strip().rstrip("/")
+    me = str(current_app.config.get("DASHBOARD_PUBLIC_URL") or "").strip().rstrip("/")
+    if not eps.startswith("https://") or not me.startswith("https://"):
+        return None
+    if not record_base(getattr(_g, "access_blob", None)):
+        return None
+    try:
+        g_ = uuid.UUID(str(guid))
+    except (ValueError, TypeError):
+        return None
+    back = quote(f"{me}/dashboard/view/{g_}", safe="")
+    return f"{eps}/admin/patients/{g_}/sammanfattning?return={back}"
+
+
 @bp.get("/patients/<guid>/patientkort")
 @dashboard_patient_read(org_lookup=_org_lookup)
 def patient_patientkort(guid: str):
@@ -355,7 +379,8 @@ def patient_patientkort(guid: str):
         state = "ok" if pk is not None else "not_found"
     if state == "ok":
         return render_template("_patientkort.html", pk=pk,
-                               new_diagnosis_url=_new_diagnosis_url(guid))
+                               new_diagnosis_url=_new_diagnosis_url(guid),
+                               edit_summary_url=_edit_summary_url(guid))
     status, message, hint = _PK_UNAVAILABLE[state]
     from flask import g as _g
     _g._audit_payload_snapshot = {

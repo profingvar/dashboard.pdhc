@@ -116,7 +116,10 @@
 
   <div class="pk-card pk-main">
   <section class="pk-block pk-block--main" aria-labelledby="pk-eps-h">
-    <h2 class="pk-h" id="pk-eps-h">Patientsammanfattning (EPS)</h2>
+    <h2 class="pk-h" id="pk-eps-h">Patientsammanfattning (EPS)
+      {#- A host page may offer "Ändra" (dashboard -> eps's edit page and back,
+          operator 2026-12-02). The host builds the URL; eps passes none. #}
+      {%- if edit_summary_url %} <a class="btn btn-sm pk-edit" id="pk-edit-summary" href="{{ edit_summary_url }}">Ändra</a>{% endif %}</h2>
     {%- if pk.sections_state == 'unavailable' %}
     <p class="pk-empty">Patientsammanfattningen kunde inte läsas.</p>
     {%- else %}

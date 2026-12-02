@@ -129,6 +129,13 @@ def create_app(config=None):
         "IPS_BASE_URL",
         eps_env("BASE_URL", ""),
     )
+    # Operator 2026-12-02: browser LINKS (not API bases) for the card's
+    # "Ändra" -> eps's edit page and back to this dashboard. Public names,
+    # not secrets, so they default here rather than needing an .env line.
+    app.config.setdefault("EPS_PUBLIC_URL",
+                          os.environ.get("EPS_PUBLIC_URL") or "https://eps.pdhc.se")
+    app.config.setdefault("DASHBOARD_PUBLIC_URL",
+                          os.environ.get("DASHBOARD_PUBLIC_URL") or "https://dashboard.pdhc.se")
     # 2026-11-25: eps key scoped `blocks:read`, used ONLY for the spärr read
     # (ips_client.fetch_active_blocks). Unset = the read goes out with the
     # user's bearer as before, which eps refuses for anyone without an eps

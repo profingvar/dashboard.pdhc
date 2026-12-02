@@ -26,9 +26,9 @@ APP_DIR = Path(__file__).resolve().parents[1]
 #: shared card is made in eps and re-copied; this makes drift visible.
 SHARED = {
     "templates/_patientkort.html":
-        "c413e95cc0d50b8633e75108665981ccba03bd4efbd2f6ee28ea64bd7c6d5bd7",
+        "ad3ced190a1dc175f04e41092b05e339fce1b62c82d5e136a8bb5bea72564260",
     "static/css/patientkort.css":
-        "279b3cc19a52ac14b3b80e3eb337216cf9d37e2292f389fa16b4e00acda6e73a",
+        "c00a6447a3a92957d0a22e221f408a2e5e9efff8618ef8a23d168fba2cee0321",
 }
 
 
@@ -271,3 +271,21 @@ def test_the_card_offers_registering_a_new_diagnosis_in_icd11(monkeypatch):
 def test_no_icd11_base_url_no_diagnosis_button(monkeypatch):
     html = _get_guid(_app(), monkeypatch, "")
     assert "pk-new-diagnosis" not in html
+
+
+# ── operator 2026-12-02: "Ändra" -> eps's edit page, and back ────────────
+
+def test_the_summary_heading_offers_andra_with_the_way_back(monkeypatch):
+    app = _app()
+    app.config["EPS_PUBLIC_URL"] = "https://eps.test"
+    app.config["DASHBOARD_PUBLIC_URL"] = "https://dash.test"
+    html = _get_guid(app, monkeypatch, "https://icd11.test")
+    assert (f'id="pk-edit-summary" href="https://eps.test/admin/patients/{PG}/sammanfattning'
+            f'?return=https%3A%2F%2Fdash.test%2Fdashboard%2Fview%2F{PG}">Ändra</a>') in html
+
+
+def test_no_eps_public_url_no_andra(monkeypatch):
+    app = _app()
+    app.config["EPS_PUBLIC_URL"] = ""
+    html = _get_guid(app, monkeypatch, "https://icd11.test")
+    assert "pk-edit-summary" not in html
