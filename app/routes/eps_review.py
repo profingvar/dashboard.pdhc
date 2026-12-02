@@ -17,6 +17,7 @@ proposes a decision: no default action, no pre-selected button.
   GET  /eps-granskning/antal                 {"count": N} for the nav link
   POST /eps-granskning/<review_guid>/bekrafta   the confirmation step
   POST /eps-granskning/<review_guid>/beslut     send the decision to cdr1
+  POST /eps-granskning/godkann-markerade       (#1072) approve the ticked v1 items
   POST /eps-granskning/kort/<card_version>/bekrafta   (#1049) a card version
   POST /eps-granskning/kort/<card_version>/beslut     (#1049)
 
@@ -27,6 +28,17 @@ endorsed rows with added / removed / changed marked (`card_diff`, a display
 diff). One decision covers the whole version: approve (optionally amending
 single values) or reject with a reason. Rows without `card_version` are the v1
 queue below it, unchanged.
+
+Bulk vidimering (#1072): each decidable v1 item has an UNTICKED checkbox
+(never pre-ticked: the page proposes no decision); "Markera alla" is a
+script-only helper that ticks them on the user's click. "Godkänn markerade"
+sends the ticked guids to cdr1's approve-batch, which approves ALL or NONE.
+Card rows never get a checkbox: a card version is decided as a whole.
+
+Task answers (#1072, answers to care-ordered tasks from the patient app) have
+no EPS section. They are shown as "Svar på uppgift från vården" with the
+concept name cdr1 lists as `label`, the answer in words (`display`), the time
+it refers to and the patient.
 
 The view argument is `review_guid`, NOT `guid`: `audit_read` reads a view
 argument called `guid` as the PATIENT guid.
@@ -76,6 +88,11 @@ ACTION_LABELS = {
 }
 _MAX_TEXT = 2000
 
+#: #1072: the label of a row with no EPS section (a task answer).
+TASK_SECTION_LABEL = "Svar på uppgift från vården"
+#: cdr1's approve-batch limit; checked here too so the refusal is in Swedish.
+MAX_BATCH = 200
+
 
 # --------------------------------------------------------------------------
 # display helpers (presentation only)
@@ -121,18 +138,39 @@ def _display(value) -> str:
     return str(value)
 
 
+def _is_guid(text) -> bool:
+    try:
+        uuid.UUID(str(text))
+        return True
+    except ValueError:
+        return False
+
+
 def _view(item: dict) -> dict:
     value = item.get("value")
     kind = _kind(value)
     section = item.get("section") or ""
+    is_task = not section
+    link_id = item.get("link_id") or ""
+    # A task answer's link_id is a transaction GUID: never shown as a name.
+    label = item.get("label") or ("" if _is_guid(link_id) else link_id) or (
+        "Uppgift utan namn" if is_task else "")
+    unit = item.get("unit") or ""
+    display = item.get("display")
+    # cdr1's `display` is the answer in words, unit included (#1072); without
+    # it, the value as entered plus the unit.
+    answer_text = (str(display) if isinstance(display, str) and display.strip()
+                   else _display(value) + (f" {unit}" if unit else ""))
     return {
         "guid": str(item.get("guid") or ""),
         "patient_guid": str(item.get("patient_guid") or ""),
-        "section": SECTION_LABELS.get(section, section or "Övrigt"),
-        "label": item.get("label") or item.get("link_id") or "",
+        "section": SECTION_LABELS.get(section, section or TASK_SECTION_LABEL),
+        "is_task": is_task,
+        "label": label,
         "value": value,
         "value_text": _display(value),
-        "unit": item.get("unit") or "",
+        "answer_text": answer_text,
+        "unit": unit,
         "kind": kind,
         "amendable": kind != "structured",
         # cdr1 says per item whether THIS caller may decide (an admin may
@@ -430,6 +468,7 @@ def _render_queue(*, status: int = 200, form_error: str | None = None,
         "eps_review.html", problem=problem, groups=groups,
         total=q["v1"]["total"] if q["v1"] else None,
         shown=n_v1, truncated=bool(q["v1"] and q["v1"]["truncated"]),
+        n_decidable=sum(1 for g_ in groups for i in g_["items"] if i["can_decide"]),
         card_problem=card_problem, card_groups=card_groups,
         n_cards=len(cards),
         cards_truncated=bool(q["cards"] and q["cards"]["truncated"]),
@@ -673,6 +712,129 @@ def decide(review_guid):
            "reject": "Svaret är avvisat. Patienten ser skälet i appen."}[action]
           + (later if action != "reject" else ""),
           "success")
+    return redirect(url_for("eps_review.queue"), code=303)
+
+
+# --------------------------------------------------------------------------
+# bulk vidimering (#1072)
+# --------------------------------------------------------------------------
+
+#: cdr1's per-guid refusal reasons, in Swedish.
+_BATCH_REASONS = {
+    "forbidden": "finns inte inom dina vårdenheter, eller du får inte besluta om det",
+    "already_decided": "är redan beslutat av någon annan",
+    "card_row": "hör till en version av patientkortet och beslutas med hela versionen",
+}
+
+
+def _marked_guids() -> list[str]:
+    """The ticked guids, canonical and deduplicated in order. Raises
+    _FormError for none, a non-GUID or too many."""
+    raw = [x.strip() for x in request.form.getlist("guids") if x.strip()]
+    if not raw:
+        raise _FormError("Inga svar är markerade. Markera de svar som ska "
+                         "godkännas.")
+    out = []
+    for x in raw:
+        try:
+            out.append(str(uuid.UUID(x)))
+        except ValueError:
+            raise _FormError("En markering var ogiltig.") from None
+    out = list(dict.fromkeys(out))
+    if len(out) > MAX_BATCH:
+        raise _FormError(f"Högst {MAX_BATCH} svar kan godkännas på en gång.")
+    return out
+
+
+@bp.post("/godkann-markerade")
+@audit_read
+def approve_marked():
+    """Approve every ticked v1 answer in ONE call to cdr1 (all or nothing).
+    The ticks are the decision: nothing is ever pre-ticked."""
+    event = "eps_review_bulk_approve"
+    if not csrf_valid():
+        return _csrf_refused(event)
+    if _admin_attest_needed():
+        return _render_queue(audit_event=event)
+    try:
+        guids = _marked_guids()
+    except _FormError as exc:
+        _audit(event, outcome="form_invalid")
+        flash(str(exc) + " Inget har godkänts.", "warning")
+        return redirect(url_for("eps_review.queue"), code=303)
+    client = rc.build_review_client()
+    # The queue as cdr1 lists it now: names for the messages, patients for
+    # the card refresh. cdr1 decides; this is presentation only.
+    try:
+        listed = {str(i.get("guid")): i for i in client.list_pending()["items"]}
+    except rc.ReviewError:
+        return _render_queue(audit_event=event, n_marked=len(guids))
+
+    def _name(guid: str) -> str:
+        it = listed.get(guid)
+        if it is None:
+            return f"Post {guid[:8]}…"
+        v = _view(it)
+        return f"{v['label'] or v['section']}: {v['answer_text']}"
+
+    try:
+        body = client.approve_batch(guids)
+    except rc.ReviewError as exc:
+        if exc.refused:
+            _audit(event, n_rows=0, outcome="refused", n_marked=len(guids),
+                   cdr_status=exc.status_code,
+                   refused=[{"guid": r["guid"], "reason": r["reason"]}
+                            for r in exc.refused])
+            lines = "; ".join(
+                f"{_name(r['guid'])} {_BATCH_REASONS.get(r['reason'], 'avvisades (' + r['reason'] + ')')}"
+                for r in exc.refused)
+            flash("Inget av de markerade svaren godkändes, eftersom CDR godkänner "
+                  "alla eller inga. " + lines + ". Avmarkera dessa och försök "
+                  "igen.", "error")
+            return redirect(url_for("eps_review.queue"), code=303)
+        if isinstance(exc, rc.ReviewApiMissing):
+            _audit(event, outcome="api_missing", n_marked=len(guids),
+                   cdr_status=exc.status_code)
+            return render_template("eps_review_message.html", title="CDR saknar gruppgodkännande", text=(
+                "Den CDR som dashboard är kopplad till kan ännu inte godkänna "
+                "flera svar på en gång, så inget har registrerats. Godkänn "
+                "svaren ett i taget.")), 502
+        if isinstance(exc, rc.ReviewForbidden):
+            _audit(event, outcome="forbidden", n_marked=len(guids),
+                   cdr_status=exc.status_code)
+            return render_template("eps_review_message.html", title="Du får inte besluta om de här svaren", text=(
+                "CDR avvisade beslutet (403), så inget har registrerats. Beslut "
+                "kräver att du är läkare eller sjuksköterska med affiliering "
+                "till den vårdenhet där patienten är listad.")), 403
+        if isinstance(exc, rc.ReviewInvalid):
+            _audit(event, outcome="invalid", n_marked=len(guids),
+                   cdr_status=exc.status_code, cdr_error=exc.cdr_error)
+            return render_template("eps_review_message.html", title="CDR godtog inte beslutet", text=(
+                "CDR avvisade begäran, så inget har registrerats"
+                + (f" (CDR: {exc.cdr_error})" if exc.cdr_error else "") + ".")), 422
+        _audit(event, outcome="unknown", n_marked=len(guids),
+               cdr_status=exc.status_code)
+        return render_template("eps_review_message.html", title="Beslutet kunde inte bekräftas", text=(
+            "CDR svarade inte som väntat. Det är därför OKÄNT om svaren "
+            "godkändes. Öppna kön igen: de svar som finns kvar där är inte "
+            "godkända.")), 502
+
+    approved = [a for a in body["approved"] if isinstance(a, dict)]
+    patients = list(dict.fromkeys(
+        str(listed[str(a.get("guid"))].get("patient_guid"))
+        for a in approved if str(a.get("guid")) in listed))
+    _audit(event, n_rows=len(approved),
+           patient_guid=patients[0] if len(patients) == 1 else None,
+           outcome="sent", n_marked=len(guids), batch_id=body.get("batch_id"),
+           review_guids=[str(a.get("guid")) for a in approved])
+    refreshed = [_refresh_card(pg) for pg in patients]
+    n = len(approved)
+    msg = (f"{n} {'svar är godkänt' if n == 1 else 'svar är godkända'}. "
+           "Nya poster i vårdens namn har skapats; patienternas original är "
+           "oförändrade.")
+    if not all(refreshed):
+        msg += CARD_LATER
+    flash(msg, "success")
     return redirect(url_for("eps_review.queue"), code=303)
 
 

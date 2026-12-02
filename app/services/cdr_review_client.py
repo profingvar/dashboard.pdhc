@@ -10,6 +10,7 @@ for the card versions of v2 (#1049):
     GET  /api/v1/reviews?status=pending[&patient_guid=]
     POST /api/v1/reviews/<guid>/approve   {"value": <optional>, "note": <optional>}
     POST /api/v1/reviews/<guid>/reject    {"reason": <required>}
+    POST /api/v1/reviews/approve-batch    {"guids": [...], "note"?}   (#1072)
 
 AUTH IS THE OPERATOR'S OWN BEARER, AND NOTHING ELSE. `Cdr1Client` sends the
 session bearer AND dashboard's service key, which is right for its
@@ -46,11 +47,15 @@ class ReviewError(Exception):
     `cdr_error` is the `error` code of cdr1's JSON body when there was one."""
 
     def __init__(self, message: str = "", *, status_code: int | None = None,
-                 cdr_error: str | None = None, cdr_code: str | None = None):
+                 cdr_error: str | None = None, cdr_code: str | None = None,
+                 refused: list | None = None):
         super().__init__(message or self.__class__.__name__)
         self.status_code = status_code
         self.cdr_error = cdr_error
         self.cdr_code = cdr_code
+        #: #1072: cdr1's per-guid refusals of a bulk approval
+        #: ([{"guid", "reason"}]), when its error body carried them.
+        self.refused = refused
 
 
 class ReviewNotConfigured(ReviewError):
@@ -93,6 +98,19 @@ class ReviewSuperseded(ReviewAlreadyDecided):
 
 class ReviewInvalid(ReviewError):
     """cdr1 answered 422 (or 400): it refused the content of the decision."""
+
+
+def _refused_of(r) -> list | None:
+    """#1072: the `refused` list of a refused bulk approval, else None."""
+    try:
+        body = r.json()
+    except ValueError:
+        return None
+    refused = body.get("refused") if isinstance(body, dict) else None
+    if not isinstance(refused, list):
+        return None
+    return [{"guid": str(x.get("guid") or ""), "reason": str(x.get("reason") or "")}
+            for x in refused if isinstance(x, dict)]
 
 
 def _error_fields(r) -> tuple[bool, str | None, str | None]:
@@ -161,7 +179,8 @@ class CdrReviewClient:
             return body
 
         is_json, err, code = _error_fields(r)
-        kw = {"status_code": st, "cdr_error": err, "cdr_code": code}
+        kw = {"status_code": st, "cdr_error": err, "cdr_code": code,
+              "refused": _refused_of(r)}
         if st == 403:
             raise ReviewForbidden("cdr1 refused (403)", **kw)
         if st == 404:
@@ -215,6 +234,26 @@ class CdrReviewClient:
     def reject(self, review_guid: str, reason: str) -> dict:
         return self._call("POST", f"/api/v1/reviews/{review_guid}/reject",
                           json_body={"reason": reason}, ok=(200,))
+
+    def approve_batch(self, review_guids: list[str], *,
+                      note: str | None = None) -> dict:
+        """#1072 bulk vidimering: approve every guid unamended, ALL OR NOTHING
+        on cdr1's side. Returns `{"approved": [{"guid", "endorsement_guid"}],
+        "batch_id"}`. A refusal raises (403 ReviewForbidden, 409
+        ReviewAlreadyDecided) with `exc.refused` = cdr1's per-guid list, and
+        then NOTHING was approved."""
+        body: dict = {"guids": list(review_guids)}
+        if note:
+            body["note"] = note
+        out = self._call("POST", "/api/v1/reviews/approve-batch",
+                         json_body=body, ok=(200,))
+        approved = out.get("approved")
+        if not isinstance(approved, list):
+            # 200 without the list: cdr1 said yes to SOMETHING; not knowing
+            # what is "unknown", never "nothing".
+            raise ReviewUnreachable("cdr1 bulk approval carried no approved list",
+                                    status_code=200)
+        return out
 
 
     # -- card versions (#1049, contract s7.4) -------------------------------

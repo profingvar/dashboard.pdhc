@@ -132,6 +132,19 @@
   {{ shown }} svar väntar på granskning{% if truncated or (total is not none and total != shown) %} (fler finns: CDR anger {{ total }} totalt, {{ shown }} visas här){% endif %}.
   Svaren visas i den ordning CDR lämnar dem, grupperade per patient.
 </p>
+{# #1072 bulk vidimering. The checkboxes below belong to this form through
+   their form= attribute, so each item keeps its own approve/amend/reject
+   forms. Nothing is pre-ticked; "Markera alla" exists only with script. #}
+{% if n_decidable %}
+<form method="post" id="rv-bulk" class="card rv-bulk" action="{{ url_for('eps_review.approve_marked') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <p class="rv-meta">Markera de svar du har granskat och vill godkänna som de är, och godkänn dem med ett klick. CDR godkänner alla markerade eller inget. Svar som ska ändras eller avvisas beslutar du ett i taget nedan.</p>
+  <div class="rv-actions">
+    <button type="button" class="rv-btn" id="rv-bulk-all" hidden>Markera alla</button>
+    <button type="submit" class="rv-btn" id="rv-bulk-submit">Godkänn markerade<span id="rv-bulk-n" hidden> (0)</span></button>
+  </div>
+</form>
+{% endif %}
 {% for grp in groups %}
 <section class="card rv-group" data-patient="{{ grp.patient_guid }}">
   <h2>{{ grp.name or 'Patient' }}
@@ -140,13 +153,18 @@
   <p class="rv-meta"><a href="{{ url_for('charts.charts_page', guid=grp.patient_guid) }}">Öppna patientens data</a></p>
 
   {% for it in grp['items'] %}
-  <div class="rv-item" data-review="{{ it.guid }}">
+  <div class="rv-item" data-review="{{ it.guid }}"{% if it.is_task %} data-task="1"{% endif %}>
     <div class="rv-head">
+      {% if it.can_decide %}
+      <input type="checkbox" class="rv-mark" id="m-{{ it.guid }}" name="guids" value="{{ it.guid }}" form="rv-bulk">
+      <label for="m-{{ it.guid }}" class="rv-section">{{ it.section }}</label>
+      {% else %}
       <span class="rv-section">{{ it.section }}</span>
+      {% endif %}
       <strong>{{ it.label }}</strong>
       <span class="origin-badge" title="Uppgiften kommer från patienten och är inte granskad av vården">Patient</span>
     </div>
-    <div class="rv-answer"><span class="rv-k">Patientens svar (patientrapporterat, oförändrat)</span>{{ it.value_text }}{% if it.unit %} {{ it.unit }}{% endif %}</div>
+    <div class="rv-answer"><span class="rv-k">Patientens svar (patientrapporterat, oförändrat)</span>{{ it.answer_text }}</div>
     <div class="rv-meta">Inskickat {{ it.submitted_at }}{% if it.recorded_at != '—' %} · Avser {{ it.recorded_at }}{% endif %}</div>
 
     {% if not it.can_decide %}
@@ -203,4 +221,33 @@
 {% endif %}
 {% endif %}
 </div>
+<script>
+/* #1072: progressive helpers for bulk vidimering. Without script the page
+   works: tick boxes, press "Godkänn markerade". Never ticks anything by itself. */
+(function () {
+  var form = document.getElementById('rv-bulk');
+  if (!form) return;
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input.rv-mark[form="rv-bulk"]'));
+  var all = document.getElementById('rv-bulk-all');
+  var n = document.getElementById('rv-bulk-n');
+  var submit = document.getElementById('rv-bulk-submit');
+  function update() {
+    var k = boxes.filter(function (b) { return b.checked; }).length;
+    n.textContent = ' (' + k + ')';
+    n.hidden = false;
+    submit.disabled = k === 0;
+    all.textContent = (k === boxes.length && k > 0) ? 'Avmarkera alla' : 'Markera alla';
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  if (boxes.length) {
+    all.hidden = false;
+    all.addEventListener('click', function () {
+      var tick = !boxes.every(function (b) { return b.checked; });
+      boxes.forEach(function (b) { b.checked = tick; });
+      update();
+    });
+  }
+  update();
+})();
+</script>
 {% endblock %}
