@@ -2,7 +2,7 @@
 
 Menu rules: the top row holds only global choices; a second row holds the
 compact choices for the OPEN patient — Patientens dashboard, Journal,
-Dokument och utlämnanden, Beställ vård (#1068). It appears only on a page whose URL names a
+Dokument och utlämnanden, Beställ vård (#1068), Bjud in till patientappen. It appears only on a page whose URL names a
 patient (a guid view argument on one of the patient blueprints below).
 
 Every link carries the patient's platform GUID and nothing else — never a
@@ -30,6 +30,7 @@ GUID_ARGS = ("guid", "patient_guid")
 #: which item is the current one, by endpoint / blueprint
 _ACTIVE = {"dashboard.patient_view": "dashboard", "charts.charts_page": "dashboard",
            "documents.page": "documents", "loggkontroll.page": "documents"}
+_ACTIVE_BLUEPRINT = {"invite": "invite"}
 
 
 def canonical(raw) -> Optional[str]:
@@ -53,7 +54,7 @@ def open_patient_guid() -> Optional[str]:
 def build(blob, guid: str) -> list[dict]:
     """The second row's items for this viewer and patient."""
     from app.routes.loggkontroll import record_base, record_link
-    active = _ACTIVE.get(request.endpoint or "") or (
+    active = _ACTIVE.get(request.endpoint or "") or _ACTIVE_BLUEPRINT.get(request.blueprint or "") or (
         "journal" if request.blueprint in ("journal", "vidimering") else "")
     items = [{"key": "dashboard", "label": "Patientens dashboard", "id": "patient-dashboard-nav",
               "href": url_for("dashboard.patient_view", guid=guid)}]
@@ -71,6 +72,12 @@ def build(blob, guid: str) -> list[dict]:
     if order:
         items.append({"key": "order", "label": "Beställ vård", "id": "order-care-nav",
                       "href": order})
+    # Operator 2026-12-02: the invite to the patient app sits in this row,
+    # next to Beställ vård (it was a button on the charts/dashboard pages).
+    from app.auth import has_invite_page_access
+    if has_invite_page_access(blob):
+        items.append({"key": "invite", "label": "Bjud in till patientappen",
+                      "id": "invite-nav", "href": url_for("invite.form", guid=guid)})
     for it in items:
         it["active"] = it["key"] == active
     return items

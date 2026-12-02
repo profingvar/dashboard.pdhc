@@ -110,13 +110,13 @@
           data-search="{{ (p.name ~ ' ' ~ p.personnummer ~ ' ' ~ p.personnummer|replace('-', '') ~ ' ' ~ p.guid) | lower }}"
           data-in-eps="{{ 'ja' if p.in_eps else 'nej' }}"
           style="cursor:pointer;"
-          onclick="location.href='{{ url_for('charts.charts_page', guid=p.guid) }}'">
+          onclick="location.href='{{ url_for('dashboard.patient_view', guid=p.guid) }}'">
         <td>
-          {% if p.name %}<a href="{{ url_for('charts.charts_page', guid=p.guid) }}"
+          {% if p.name %}<a href="{{ url_for('dashboard.patient_view', guid=p.guid) }}"
              onclick="event.stopPropagation()" class="pk-name">{{ p.name }}</a>
-          {% elif p.in_eps %}<a href="{{ url_for('charts.charts_page', guid=p.guid) }}"
+          {% elif p.in_eps %}<a href="{{ url_for('dashboard.patient_view', guid=p.guid) }}"
              onclick="event.stopPropagation()" class="pk-missing">namn saknas i patientregistret</a>
-          {% else %}<a href="{{ url_for('charts.charts_page', guid=p.guid) }}"
+          {% else %}<a href="{{ url_for('dashboard.patient_view', guid=p.guid) }}"
              onclick="event.stopPropagation()" class="pk-missing pk-not-in-eps">{{ absent_label|default('namn okänt') }}</a>
           {% endif %}
           <span class="pk-sub monospace">{{ p.units|join(', ') if p.units else p.guid[:8] ~ '…' }}</span>

@@ -272,10 +272,13 @@ def test_eps_is_read_with_the_professionals_bearer_and_no_service_key(c, up):
 
 def test_an_eps_only_patient_is_openable_and_then_invitable(c, up):
     html = c.get("/select").get_data(as_text=True)
-    assert f'href="/patient/{P_EPS}/charts"' in _rows(html)[P_EPS]
-    r = c.get(f"/patient/{P_EPS}/charts")
+    # operator 2026-12-02: the list opens the patient's dashboard, not charts
+    assert f'href="/dashboard/view/{P_EPS}"' in _rows(html)[P_EPS]
+    assert "/charts" not in _rows(html)[P_EPS]
+    r = c.get(f"/dashboard/view/{P_EPS}")
     assert r.status_code == 200
-    assert f'href="/bjud-in-patient/{P_EPS}"' in r.get_data(as_text=True)
+    # the invite is on the menu's second row
+    assert f'href="/bjud-in-patient/{P_EPS}" id="invite-nav"' in r.get_data(as_text=True)
     inv = c.get(f"/bjud-in-patient/{P_EPS}")
     assert inv.status_code == 200, inv.get_data(as_text=True)[:600]
     assert 'id="iv-patient">Ny Registrerad<' in inv.get_data(as_text=True)

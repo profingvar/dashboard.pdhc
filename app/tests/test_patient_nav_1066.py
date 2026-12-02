@@ -75,7 +75,8 @@ def test_the_second_row_appears_on_the_open_patients_pages(client, as_user, path
         (f"/dashboard/view/{PATIENT}", "Patientens dashboard"),
         (f"/journal/patient/{PATIENT}", "Journal"),
         (f"/patient/{PATIENT}/dokument", "Dokument och utlämnanden"),
-        (f"https://request.test/service-requests/create?patient={PATIENT}", "Beställ vård")]
+        (f"https://request.test/service-requests/create?patient={PATIENT}", "Beställ vård"),
+        (f"/bjud-in-patient/{PATIENT}", "Bjud in till patientappen")]
 
 
 def test_the_second_row_is_on_the_journal_page_with_journal_current(client, as_user, world):
@@ -112,7 +113,8 @@ def test_no_second_row_for_a_json_route_or_a_guid_that_is_not_one(app):
 def test_a_viewer_without_doctor_or_nurse_gets_only_the_dashboard_item(client, as_user):
     as_user(professional("other_care"))
     sub = _nav(_get(client, f"/dashboard/view/{PATIENT}"), "nav-patient")
-    assert [t for _, t in _links(sub)] == ["Patientens dashboard"]
+    # any professional reaches the invite page, which says why they cannot invite (#1050)
+    assert [t for _, t in _links(sub)] == ["Patientens dashboard", "Bjud in till patientappen"]
 
 
 def test_journal_item_is_absent_while_the_journal_is_dormant(dormant_app):
@@ -120,7 +122,8 @@ def test_journal_item_is_absent_while_the_journal_is_dormant(dormant_app):
     with dormant_app.test_request_context(f"/dashboard/view/{PATIENT}"):
         g.access_blob = doctor()
         sub = _nav(render_template("base.html"), "nav-patient")
-    assert [t for _, t in _links(sub)] == ["Patientens dashboard", "Dokument och utlämnanden", "Beställ vård"]
+    assert [t for _, t in _links(sub)] == ["Patientens dashboard", "Dokument och utlämnanden", "Beställ vård",
+                                         "Bjud in till patientappen"]
 
 
 # ================================================================ guid, never a personnummer

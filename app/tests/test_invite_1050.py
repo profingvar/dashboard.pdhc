@@ -239,11 +239,15 @@ def _expected_text(url=INVITE_URL, given="Synt", unit="Vårdcentralen Norr"):
 # entry: the patient is chosen first
 # --------------------------------------------------------------------------
 
-def test_the_open_patient_carries_the_action_and_the_nav_item_is_gone(c, up):
-    html = _open(c).get_data(as_text=True)
-    assert f'href="/bjud-in-patient/{P1}"' in html
-    assert "Bjud in till patientappen" in html
-    assert 'id="invite-nav"' not in html
+def test_the_open_patient_carries_the_action_on_the_second_row_only(c, up):
+    """Operator 2026-12-02: the invite is on the open patient's second menu
+    row, next to Beställ vård - never on the global top row."""
+    html = c.get(f"/dashboard/view/{P1}").get_data(as_text=True)
+    sub = re.search(r'<nav [^>]*id="nav-patient"[^>]*>(.*?)</nav>', html, re.S).group(1)
+    top = re.search(r'<nav [^>]*id="nav-top"[^>]*>(.*?)</nav>', html, re.S).group(1)
+    assert f'href="/bjud-in-patient/{P1}" id="invite-nav"' in sub
+    assert ">Bjud in till patientappen</a>" in sub
+    assert "bjud-in-patient" not in top
 
 
 def test_the_patient_overview_page_also_opens_the_patient_and_carries_the_action(c, up):

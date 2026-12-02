@@ -9,11 +9,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/patientkort.css') }}">
 {% endblock %}
 {% block content %}
-{% if can_invite %}
-<p style="margin:0 0 0.75rem;"><a class="btn btn-primary" id="invite-action" lang="sv"
-   style="display:inline-flex;align-items:center;min-height:44px;"
-   href="{{ url_for('invite.form', guid=patient_guid) }}">Bjud in till patientappen</a></p>
-{% endif %}
+{# "Bjud in till patientappen" is on the menu's second row (operator 2026-12-02). #}
 {% if can_review_log %}
 <p style="margin:0 0 0.75rem;"><a class="btn" id="loggkontroll-action" lang="sv"
    style="display:inline-flex;align-items:center;min-height:44px;"
