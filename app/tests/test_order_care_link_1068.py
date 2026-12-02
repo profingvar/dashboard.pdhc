@@ -63,3 +63,26 @@ def test_never_a_personnummer_or_other_non_guid_as_patient(ctx, bad):
 def test_a_bad_unit_is_dropped_not_passed_through(ctx):
     url = ctx("https://r.test", P, "x&patient=evil")
     assert url == f"https://r.test/service-requests/create?patient={P}"
+
+
+# ---- #1068 wired into #1066's second row ---------------------------------
+
+from app.tests.journal_harness import (  # noqa: E402,F401 - fixtures
+    PATIENT, app, as_user, client, jwho, services)
+from app.tests.test_journal_journal_1064 import doctor  # noqa: E402
+
+
+def test_the_second_row_has_bestall_vard_with_only_the_patient(client, as_user):
+    as_user(doctor())
+    html = client.get(f"/dashboard/view/{PATIENT}").get_data(as_text=True)
+    href = f"https://request.test/service-requests/create?patient={PATIENT}"
+    assert f'href="{href}" id="order-care-nav"' in html
+    assert ">Beställ vård</a>" in html
+
+
+def test_no_request_base_url_no_bestall_vard(app, client, as_user, monkeypatch):
+    app.config["REQUEST_BASE_URL"] = ""
+    monkeypatch.delenv("REQUEST_BASE_URL", raising=False)
+    as_user(doctor())
+    html = client.get(f"/dashboard/view/{PATIENT}").get_data(as_text=True)
+    assert 'id="order-care-nav"' not in html

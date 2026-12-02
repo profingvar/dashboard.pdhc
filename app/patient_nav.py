@@ -2,7 +2,7 @@
 
 Menu rules: the top row holds only global choices; a second row holds the
 compact choices for the OPEN patient — Patientens dashboard, Journal,
-Dokument och utlämnanden. It appears only on a page whose URL names a
+Dokument och utlämnanden, Beställ vård (#1068). It appears only on a page whose URL names a
 patient (a guid view argument on one of the patient blueprints below).
 
 Every link carries the patient's platform GUID and nothing else — never a
@@ -63,6 +63,14 @@ def build(blob, guid: str) -> list[dict]:
     if record_base(blob):
         items.append({"key": "documents", "label": "Dokument och utlämnanden",
                       "id": "documents-nav", "href": url_for("documents.page", guid=guid)})
+    # #1068: "Beställ vård" opens request.pdhc with ONLY this patient
+    # (operator 2026-12-02). Same basis as Dokument; request re-checks the
+    # patient itself. Unset REQUEST_BASE_URL -> no button, never a guess.
+    from app.services.order_care_link import order_care_url
+    order = order_care_url(guid) if record_base(blob) else None
+    if order:
+        items.append({"key": "order", "label": "Beställ vård", "id": "order-care-nav",
+                      "href": order})
     for it in items:
         it["active"] = it["key"] == active
     return items

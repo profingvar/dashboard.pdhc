@@ -74,7 +74,8 @@ def test_the_second_row_appears_on_the_open_patients_pages(client, as_user, path
     assert _links(sub) == [
         (f"/dashboard/view/{PATIENT}", "Patientens dashboard"),
         (f"/journal/patient/{PATIENT}", "Journal"),
-        (f"/patient/{PATIENT}/dokument", "Dokument och utlämnanden")]
+        (f"/patient/{PATIENT}/dokument", "Dokument och utlämnanden"),
+        (f"https://request.test/service-requests/create?patient={PATIENT}", "Beställ vård")]
 
 
 def test_the_second_row_is_on_the_journal_page_with_journal_current(client, as_user, world):
@@ -119,7 +120,7 @@ def test_journal_item_is_absent_while_the_journal_is_dormant(dormant_app):
     with dormant_app.test_request_context(f"/dashboard/view/{PATIENT}"):
         g.access_blob = doctor()
         sub = _nav(render_template("base.html"), "nav-patient")
-    assert [t for _, t in _links(sub)] == ["Patientens dashboard", "Dokument och utlämnanden"]
+    assert [t for _, t in _links(sub)] == ["Patientens dashboard", "Dokument och utlämnanden", "Beställ vård"]
 
 
 # ================================================================ guid, never a personnummer
