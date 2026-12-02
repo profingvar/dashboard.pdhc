@@ -302,6 +302,32 @@ class IpsClient:
             raise IpsUnreachable("euips-summary returned no sections list")
         return body
 
+    def sync_patient_reported(self, patient_guid: str) -> dict:
+        """#1070: ask eps to bring this patient's ENDORSED answers onto the
+        card now. `POST /api/v1/patients/<guid>/patient-reported/sync-from-cdr`
+        with the person's bearer (the same headers as `patientkort`). The call
+        carries no content: eps re-reads the CDR with its own key. Raises
+        `IpsNotConfigured` / `IpsRefused` / `IpsUnreachable` like the card."""
+        if not self.base_url:
+            raise IpsNotConfigured(
+                "EPS_BASE_URL (or the deprecated IPS_BASE_URL) not configured")
+        try:
+            r = requests.post(
+                f"{self.base_url}/api/v1/patients/{patient_guid}"
+                "/patient-reported/sync-from-cdr",
+                headers=self._headers(), json={}, timeout=self.timeout,
+            )
+        except requests.RequestException as e:
+            raise IpsUnreachable(f"card sync network error: {type(e).__name__}") from e
+        if r.status_code in (401, 403):
+            raise IpsRefused(r.status_code)
+        if r.status_code != 200:
+            raise IpsUnreachable(f"card sync returned {r.status_code}")
+        try:
+            return r.json()
+        except ValueError as e:
+            raise IpsUnreachable("card sync returned non-JSON") from e
+
     def patientkort(self, patient_guid: str) -> dict | None:
         """The shared patient card's view-model from eps.
 

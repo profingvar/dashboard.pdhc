@@ -46,7 +46,7 @@ import uuid
 from datetime import datetime, timezone
 
 from flask import (
-    Blueprint, abort, flash, g, jsonify, redirect, render_template, request,
+    Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request,
     session, url_for,
 )
 
@@ -307,6 +307,28 @@ def _admin_attest_needed() -> bool:
         return True
     g._audit_admin_justification = reason
     return False
+
+
+#: Said after a decision when eps could not be told at once (#1070).
+CARD_LATER = " Patientkortet uppdateras inom tio minuter."
+
+
+def _refresh_card(patient_guid) -> bool:
+    """#1070 (operator 2026-12-02: the patient card is STATE): after a review
+    decision, ask eps to bring what care endorsed onto the card NOW, with the
+    clinician's bearer. FAIL-SOFT: the decision is already recorded in the CDR;
+    eps's cron (`flask sync-patient-reported-from-cdr`) catches up within ten
+    minutes. Returns True when eps confirmed."""
+    if not patient_guid:
+        return False
+    from app.services import ips_client
+    try:
+        ips_client._default_client().sync_patient_reported(str(patient_guid))
+        return True
+    except Exception as exc:  # noqa: BLE001 -- see docstring
+        current_app.logger.warning("#1070 card refresh deferred to cron: %s",
+                                   type(exc).__name__)
+        return False
 
 
 def _audit(event: str, *, n_rows: int = 0, patient_guid: str | None = None,
@@ -644,10 +666,12 @@ def decide(review_guid):
            endorsement_guid=body.get("endorsement_guid"),
            amended=(action == "amend") if action != "reject" else None,
            note_given=bool(form["note"]) if action != "reject" else None)
+    later = "" if _refresh_card(pg) else CARD_LATER
     flash({"approve": "Svaret är godkänt. En ny post i vårdens namn har skapats.",
            "amend": "Svaret är ändrat och godkänt. En ny post i vårdens namn "
                     "har skapats; patientens original är oförändrat.",
-           "reject": "Svaret är avvisat. Patienten ser skälet i appen."}[action],
+           "reject": "Svaret är avvisat. Patienten ser skälet i appen."}[action]
+          + (later if action != "reject" else ""),
           "success")
     return redirect(url_for("eps_review.queue"), code=303)
 
@@ -864,5 +888,7 @@ def card_decide(card_version):
     else:
         msg = (f"Versionen av {view['section']} är avvisad. Patienten ser "
                "skälet i appen.")
+    if not _refresh_card(view.get("patient_guid") if view else None) and action == "approve":
+        msg += CARD_LATER
     flash(msg, "success")
     return redirect(url_for("eps_review.queue"), code=303)
