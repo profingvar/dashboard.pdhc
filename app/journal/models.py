@@ -515,8 +515,9 @@ append_only.install([JournalRecipient, InboxEvent])
 
 class UserPreference(db.Model):
     """A person's own settings in dashboard (#1065, C7). Today one: whether
-    the inbox is their START PAGE. For läkare and sjuksköterska it always is;
-    for another care role it is this choice, made on the inbox page. A
+    the inbox is their START PAGE. Since #1067 the patient list is
+    everyone's default and this is a choice for any care role with an
+    address, made on the inbox page. A
     setting, not a record: updated in place, and every change is logged in
     dashboard_audit (action `inbox_start_page`)."""
     __tablename__ = "user_preference"

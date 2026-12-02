@@ -21,6 +21,15 @@ absence from an unread roster proves nothing.
 eps unreachable -> the cdr1 list is shown with a banner, never a silently
 nameless or empty list.
 
+ORDER (#1067, operator 2026-12-02): ALPHABETICAL, family name then given
+name (eps's roster), case-insensitive; a row without a name (cdr1-only, or
+eps did not answer) sorts LAST, by guid. It was "latest data first" (#578).
+
+WAITING (#1067): a patient with something waiting on the caller — an
+unsigned version they wrote, a result to vidimera, an unread inbox post —
+gets a light yellow row and a short text (app/journal/waiting.py, which also
+owns the spärr and the "unknown is never nothing" rules).
+
 SU (#575 break-glass, unchanged): the page asks for an attested reason
 first, then lists cdr1's whole set (admin override) plus the eps rosters of
 the SU's OWN affiliated units, if any. An SU's picker does NOT read every
@@ -36,6 +45,7 @@ from __future__ import annotations
 from flask import Blueprint, g, make_response, render_template, session
 
 from app.auth import org_guids_for
+from app.journal import waiting as waiting_mod
 from app.services import eps_roster
 from app.services.audit import audit_read
 from app.services.cdr1_client import build_client
@@ -56,6 +66,8 @@ def _merge(cdr_rows: list[dict], roster: eps_roster.Roster) -> list[dict]:
             "guid": guid,
             "in_eps": eps is not None,
             "name": eps["name"] if eps else "",
+            "family": eps.get("family", "") if eps else "",
+            "given": eps.get("given", "") if eps else "",
             "personnummer": eps["personnummer"] if eps else "",
             "units": eps["units"] if eps else [],
             "observation_count": p.get("observation_count"),
@@ -67,15 +79,37 @@ def _merge(cdr_rows: list[dict], roster: eps_roster.Roster) -> list[dict]:
             continue
         out[key] = {
             "guid": eps["guid"], "in_eps": True, "name": eps["name"],
+            "family": eps.get("family", ""), "given": eps.get("given", ""),
             "personnummer": eps["personnummer"], "units": eps["units"],
             "observation_count": None, "last_observed_at": None,
             "has_data": False,
         }
     rows = list(out.values())
-    # Most recent data first (#578); patients without data after, by name.
-    rows.sort(key=lambda r: (r["name"].lower() or "￿", r["guid"]))
-    rows.sort(key=lambda r: r["last_observed_at"] or "", reverse=True)
+    rows.sort(key=sort_key)
     return rows
+
+
+#: Swedish collation for the letters code-point order gets wrong: å, ä, ö
+#: come after z IN THAT ORDER (code points put ä before å); é sorts as e, ü
+#: as y, æ/ø as ä/ö.
+_SV = str.maketrans({"å": "{", "ä": "|", "æ": "|", "ö": "}", "ø": "}",
+                     "é": "e", "è": "e", "ü": "y"})
+
+
+def _sv(text: str) -> str:
+    return (text or "").strip().casefold().translate(_SV)
+
+
+def sort_key(r: dict) -> tuple:
+    """#1067: family name, then given name, case-insensitive, Swedish order;
+    a row without a name last, by guid. A roster row with only a full name
+    (no parts) sorts by that name."""
+    fam, giv = _sv(r.get("family")), _sv(r.get("given"))
+    if not fam and not giv:
+        fam = _sv(r.get("name"))
+    if not fam and not giv:
+        return (1, "", "", r["guid"].lower())
+    return (0, fam, giv, r["guid"].lower())
 
 
 def _render(**ctx):
@@ -111,6 +145,10 @@ def select():
     client = build_client()
     cdr_rows = client.list_org_patients(orgs, is_admin=is_admin, reason=reason)
     patients = _merge(cdr_rows, roster)
+    marks = waiting_mod.for_patients(getattr(g, "access_blob", None),
+                                     [p["guid"] for p in patients])
+    for p in patients:
+        p["waiting"] = marks.row(p["guid"]) if marks.applies else None
 
     g._audit_n_rows = len(patients)
     # Counts and states only: never a name or a personnummer.
@@ -119,6 +157,7 @@ def select():
         "eps_units_failed": roster.units_failed,
         "eps_units_refused": roster.units_refused,
         "eps_patients": len(roster.patients), "cdr1_patients": len(cdr_rows),
+        "waiting": marks.snapshot() if marks.applies else None,
     }
     # "ej i patientregistret" is a CLAIM about eps. Make it only when every
     # unit's roster was read and the caller is not an SU (whose cdr1 list
@@ -134,4 +173,6 @@ def select():
         n_units=len(units),
         is_admin=is_admin,
         max_units=eps_roster.MAX_UNITS,
+        waiting=marks,
+        waiting_sources=waiting_mod.SOURCE_SV,
     )

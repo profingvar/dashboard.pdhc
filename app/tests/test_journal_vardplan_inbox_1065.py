@@ -429,9 +429,11 @@ def test_the_inbox_is_dormant_before_the_cutover(dormant_client, as_user, servic
 
 
 @pytest.mark.parametrize("who,where", [
-    (doctor, "/journal/inkorg"), (nurse, "/journal/inkorg"),
+    (doctor, "/select"), (nurse, "/select"),
     (other_care, "/select"), (lambda: SU, "/select")])
-def test_start_page_is_the_inbox_for_doctors_and_nurses(client, as_user, w, who, where):
+def test_start_page_is_the_patient_list_by_default_1067(client, as_user, w, who, where):
+    """#1067 (operator 2026-12-02): was the inbox for läkare/sjuksköterska
+    (#1065 C7); the patient list is now everyone's default."""
     as_user(who())
     r = client.get("/")
     assert r.status_code == 302 and r.headers["Location"].endswith(where)

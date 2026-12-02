@@ -49,8 +49,8 @@ from app.journal.models import (INBOX_EVENT_SV, InboxEvent, JournalEvent, Journa
 MAX_ROWS = 200
 KIND_SV = {None: "Journalanteckning", "vardplan": "Vårdplansnotering",
            "beslut": "Medicinskt beslut"}
-#: C7: the inbox is ALWAYS the start page for these roles; for another care
-#: role it is the person's own choice (UserPreference.inbox_start)
+#: D9: the roles the journal opens for (a post is OPENED from the inbox only
+#: by these). Until #1067 also the roles whose start page was always the inbox.
 START_PAGE_ROLES = ("doctor", "nurse")
 
 
@@ -71,15 +71,17 @@ def my_addresses(blob) -> list[dict]:
 
 
 def inbox_start_fixed(blob) -> bool:
-    """C7: läkare and sjuksköterska ALWAYS land in the inbox; an SU never (an
-    SU is addressed by nothing)."""
-    return not is_su(blob) and any(a["role"] in START_PAGE_ROLES for a in affiliations(blob))
+    """#1067 (operator 2026-12-02): no role's start page is fixed any more.
+    The patient list is everyone's default; the inbox is a CHOICE (C7) for
+    anyone with an address, läkare and sjuksköterska included. Kept so the
+    inbox page's `start.fixed` stays False rather than undefined."""
+    return False
 
 
 def may_choose_start(blob) -> bool:
-    """C7: another care role (one with an address, not läkare/sjuksköterska)
-    may make the inbox their start page."""
-    return not is_su(blob) and not inbox_start_fixed(blob) and bool(my_addresses(blob))
+    """C7 / #1067: anyone with an address (any care role) may make the inbox
+    their start page; an SU is addressed by nothing."""
+    return not is_su(blob) and bool(my_addresses(blob))
 
 
 def chosen_start(blob) -> bool:
@@ -91,12 +93,10 @@ def chosen_start(blob) -> bool:
 
 
 def wants_inbox_start(blob) -> bool:
-    """C7: the inbox is the start page for läkare and sjuksköterska, and for
-    another care role who chose it (and still has an address)."""
+    """C7 / #1067: the inbox is the start page only for a person who chose it
+    (and still has an address); the patient list is the default."""
     if is_su(blob):
         return False
-    if inbox_start_fixed(blob):
-        return True
     # the stored choice first: sso's register is asked only for someone who chose
     return chosen_start(blob) and bool(my_addresses(blob))
 
@@ -106,9 +106,6 @@ def set_inbox_start(blob, on: bool) -> bool:
     InboxError when the choice is not theirs to make."""
     if is_su(blob):
         raise InboxError(403, "su", "En systemadministratör har ingen inkorg som startsida.")
-    if inbox_start_fixed(blob):
-        raise InboxError(409, "fixed", "För läkare och sjuksköterskor är inkorgen alltid "
-                         "startsidan (C7).")
     if not my_addresses(blob):
         raise InboxError(403, "no_address", "Du har ingen funktionsadress, och därför ingen "
                          "inkorg att ha som startsida.")

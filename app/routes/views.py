@@ -26,8 +26,10 @@ bp = Blueprint("views", __name__)
 
 @bp.get("/")
 def landing():
-    """Home → the CDR1 patient picker; for a läkare or sjuksköterska the
-    journal's inbox (#1065, C7), once the journal is live here."""
+    """Home → the patient list (#1067, operator 2026-12-02: the default for
+    everyone, läkare and sjuksköterska included); the journal's inbox only
+    for a person who chose it as start page (#1065 C7), once the journal is
+    live here."""
     from flask import g
     from app.journal.access import journal_active
     from app.journal.inbox import wants_inbox_start

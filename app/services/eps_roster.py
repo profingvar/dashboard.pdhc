@@ -118,6 +118,9 @@ def read_roster(units: list[dict]) -> Roster:
             if row is None:
                 row = r.patients[g] = {
                     "guid": g, "name": _name(p),
+                    # #1067: the start page sorts by family name, then given
+                    "family": str(p.get("family_name") or "").strip(),
+                    "given": str(p.get("given_name") or "").strip(),
                     "personnummer": display_personnummer(
                         p.get("identifier_system"), p.get("identifier_value")),
                     "birth_date": p.get("birth_date"),

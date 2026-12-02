@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Välj patient · dashboard{% endblock %}
-{% block h1 %}Välj patient{% endblock %}
+{% block title %}Mina patienter · dashboard{% endblock %}
+{% block h1 %}Mina patienter{% endblock %}
 {% block content %}
 {% if attest_required %}
 <div class="card">
@@ -19,10 +19,25 @@
 </div>
 {% else %}
 <style>
+  /* #1067: a patient waiting on something. Derived from the card background,
+     so it stays a subtle tint in whatever theme the page runs, and the text
+     keeps the page's own colour. */
+  :root {
+    --pk-waiting-bg: #fffbe8;
+    --pk-waiting-bg: color-mix(in srgb, #facc15 13%, var(--card-bg, #ffffff));
+    --pk-waiting-edge: color-mix(in srgb, #eab308 55%, var(--card-bg, #ffffff));
+  }
+  .pk-table tr.pk-waiting > td { background: var(--pk-waiting-bg); }
+  .pk-table tr.pk-waiting > td:first-child { box-shadow: inset 3px 0 0 var(--pk-waiting-edge); }
+  .pk-wait { display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.2rem; }
+  .pk-chip { font-size:.8em;line-height:1.3;padding:0 .35rem;border-radius:3px;
+             border:1px solid var(--pk-waiting-edge);white-space:nowrap; }
+  .pk-chip-unknown { border-style:dashed;color:var(--text-muted); }
   .pk-banner { padding:.5rem .75rem;border-radius:4px;margin-bottom:.6rem;font-size:.92em;
                background:#fef3c7;border:1px solid #fde68a;color:#92400e; }
   .pk-note { color:var(--text-muted);font-size:.9em;margin:.2rem 0 .6rem; }
-  .pk-table { width:100%; }
+  .pk-table { width:100%;table-layout:auto; }
+  .pk-table td { overflow-wrap:anywhere; }
   .pk-table td, .pk-table th { vertical-align:top; }
   .pk-pnr { font-variant-numeric:tabular-nums;white-space:nowrap; }
   .pk-sub { display:none;color:var(--text-muted);font-size:.85em; }
@@ -60,6 +75,11 @@
     <div class="pk-banner" id="eps-truncated">Du är affilierad till fler än {{ max_units|default(20) }}
       vårdenheter; bara de första visas.</div>
     {% endif %}
+    {% if waiting is defined and waiting.applies and waiting.uncertain() %}
+    <div class="pk-banner" id="waiting-unknown" role="alert">Okänt om något väntar:
+      {% for s in waiting.uncertain() %}{{ waiting_sources[s] }} ({{ waiting.why[s] }}){{ '; ' if not loop.last }}{% endfor %}.
+      Raderna visar <b>?</b> för det som inte kunde kontrolleras – det betyder inte att inget väntar.</div>
+    {% endif %}
     {% if is_admin and not n_units %}
     <p class="pk-note" id="su-note">Som administratör ser du alla patienter med data i CDR1.
       Namn och personnummer visas för patienter vid vårdenheter du själv är affilierad till;
@@ -84,7 +104,9 @@
     </thead>
     <tbody id="rows">
       {% for p in patients %}
-      <tr class="prow" data-guid="{{ p.guid }}"
+      {% set wt = p.waiting %}
+      <tr class="prow{{ ' pk-waiting' if wt and wt.waiting }}" data-guid="{{ p.guid }}"
+          data-waiting="{{ 'ja' if wt and wt.waiting else 'nej' }}"
           data-search="{{ (p.name ~ ' ' ~ p.personnummer ~ ' ' ~ p.personnummer|replace('-', '') ~ ' ' ~ p.guid) | lower }}"
           data-in-eps="{{ 'ja' if p.in_eps else 'nej' }}"
           style="cursor:pointer;"
@@ -98,6 +120,12 @@
              onclick="event.stopPropagation()" class="pk-missing pk-not-in-eps">{{ absent_label|default('namn okänt') }}</a>
           {% endif %}
           <span class="pk-sub monospace">{{ p.units|join(', ') if p.units else p.guid[:8] ~ '…' }}</span>
+          {% if wt and (wt.marks or wt.unknown) %}
+          <span class="pk-wait">
+            {% for src, n, text in wt.marks %}<span class="pk-chip pk-chip-{{ src }}">{{ text }}</span>{% endfor %}
+            {% for label in wt.unknown %}<span class="pk-chip pk-chip-unknown" title="Kunde inte kontrolleras">{{ label }}: ?</span>{% endfor %}
+          </span>
+          {% endif %}
         </td>
         <td class="pk-pnr">{{ p.personnummer or '—' }}</td>
         <td class="pk-col-unit">{{ p.units|join(', ') if p.units else '—' }}</td>

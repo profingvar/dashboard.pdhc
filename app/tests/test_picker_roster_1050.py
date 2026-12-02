@@ -238,9 +238,10 @@ def test_union_and_dedupe_names_and_personnummer_from_eps(c, up):
     assert "ej i patientregistret" in cdr_only and P_CDR[:8] in cdr_only
     # cdr1's own name is not shown: cdr1 holds no demographics by design.
     assert "Cdr Namn" not in cdr_only
-    # data first, newest first; the no-data patient last
+    # #1067: alphabetical by family name (Alfasson, Registrerad); the
+    # nameless cdr1-only row last (was: newest data first, #578)
     html = r.get_data(as_text=True)
-    assert html.index(P_BOTH) < html.index(P_CDR) < html.index(P_EPS)
+    assert html.index(P_BOTH) < html.index(P_EPS) < html.index(P_CDR)
 
 
 def test_personnummer_is_displayed_yyyymmdd_dash_xxxx(c, up):

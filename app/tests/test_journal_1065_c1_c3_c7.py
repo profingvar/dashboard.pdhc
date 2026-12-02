@@ -349,15 +349,19 @@ def test_c7_another_care_role_chooses_the_inbox_as_start_page(client, as_user, w
     assert rows[-1].user_guid == who()["user_guid"]
 
 
-def test_c7_doctors_and_nurses_always_land_in_the_inbox(client, as_user, w):
+def test_c7_doctors_and_nurses_choose_the_inbox_like_everyone_1067(client, as_user, w):
+    """#1067 (operator 2026-12-02): the patient list is the default start page
+    for läkare and sjuksköterska too; the inbox stays a CHOICE (C7)."""
     for who in (doctor, nurse):
         as_user(who())
-        assert "Inkorgen är din startsida" in inbox(client)
-        assert "Använd inkorgen som startsida" not in inbox(client)
-        assert toggle(client, False).status_code == 409
+        assert landing(client).endswith("/select")
+        html = inbox(client)
+        assert "Inkorgen är din startsida (läkare" not in html
+        assert "Använd inkorgen som startsida" in html
+        assert toggle(client, True).status_code == 303
         assert landing(client).endswith("/journal/inkorg")
-    assert UserPreference.query.count() == 0
-    assert all(a.outcome in ("attempt", "denied") for a in audit_rows(action="inbox_start_page"))
+        assert toggle(client, False).status_code == 303
+        assert landing(client).endswith("/select")
 
 
 def test_c7_an_su_has_no_inbox_start(client, as_user, w):
