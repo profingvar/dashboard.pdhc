@@ -113,19 +113,46 @@ def _patient_orgs(patient_guid: str, caller_orgs: tuple[str, ...],
     ambiguity itself belongs upstream and is noted on #983.
     """
     client = cdr1_client.build_client()
-    if not getattr(client, "base_url", None):
-        return UNKNOWN_ORGS
-    rows = client.list_org_patients(list(caller_orgs), is_admin=is_admin)
-    if not rows:
-        return UNKNOWN_ORGS
-    row = next((r for r in rows if r.get("guid") == patient_guid), None)
+    rows = (client.list_org_patients(list(caller_orgs), is_admin=is_admin)
+            if getattr(client, "base_url", None) else None)
+    row = next((r for r in rows or () if r.get("guid") == patient_guid), None)
     from flask import g, has_app_context
     if row is not None and has_app_context():
         # The same index answers the card's name and birth date, so keep the
         # row rather than asking CDR1 a second time. Guarded: this function
         # is also a plain question asked outside a request.
         g._dashboard_patient_row = row
-    return caller_orgs if row is not None else ()
+    if row is not None:
+        return caller_orgs
+    # cdr1's index lists only patients WITH data, so a patient registered in
+    # eps today is not in it and was refused as `other_organisation` while
+    # the picker (which reads eps) listed them (operator 2026-12-02: a new
+    # patient at Hackathon_klin1 could not be opened). eps is the register of
+    # who is listed where: ask it for this patient's ACTIVE units.
+    listed = _eps_patient_units(patient_guid)
+    if listed is not None:
+        # eps answered for THIS patient, so an empty overlap is a real "not
+        # yours", not an outage.
+        return tuple(o for o in caller_orgs if o.lower() in listed)
+    # eps could not answer: fall back to cdr1's answer alone, as before.
+    if not rows:
+        return UNKNOWN_ORGS
+    return ()
+
+
+def _eps_patient_units(patient_guid: str) -> set[str] | None:
+    """The patient's ACTIVE care units in eps (lower-case guids), or None when
+    eps could not be asked (no bearer, unconfigured, outage). Read with the
+    professional's own bearer, as the invite page reads it."""
+    from app.services import invite_client as ic
+    try:
+        return {u["guid"] for u in ic.patient_units(str(patient_guid).lower())}
+    except ic.InviteError as e:
+        if getattr(e, "status", None) == 404:
+            return set()    # eps does not know the patient: listed nowhere
+        return None
+    except Exception:  # noqa: BLE001 - a lookup failure is "could not ask"
+        return None
 
 
 def _org_lookup(patient_guid: str):

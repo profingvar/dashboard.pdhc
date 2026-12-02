@@ -269,3 +269,59 @@ def test_an_UNREACHABLE_eps_is_not_an_empty_chip_list(monkeypatch):
     assert body["patientCard"]["diagnoses"] == []
     assert any(u.startswith("eps:") for u in body["unavailable"]), body["unavailable"]
     assert body["diagnosesDefinitivelyEmpty"] is None
+
+
+# ---------------------------------------------------------------------------
+# a patient with no data yet (operator 2026-12-02): cdr1's index lists only
+# patients WITH data, so eps (the register) decides who is listed where
+# ---------------------------------------------------------------------------
+
+def test_a_patient_WITHOUT_data_listed_at_the_callers_unit_opens(monkeypatch):
+    monkeypatch.setattr(dash.cdr1_client, "build_client",
+                        lambda: _FakeCdr1(patients=[{"guid": "p1"}]))
+    monkeypatch.setattr(dash, "_eps_patient_units", lambda g: {"org-a"})
+    assert dash._patient_orgs("new", ("org-A", "org-B"), False) == ("org-A",)
+
+
+def test_a_patient_WITHOUT_data_opens_even_when_cdr1_lists_nobody(monkeypatch):
+    monkeypatch.setattr(dash.cdr1_client, "build_client",
+                        lambda: _FakeCdr1(patients=[]))
+    monkeypatch.setattr(dash, "_eps_patient_units", lambda g: {"org-a"})
+    assert dash._patient_orgs("new", ("org-A",), False) == ("org-A",)
+
+
+def test_a_patient_listed_at_ANOTHER_unit_stays_refused(monkeypatch):
+    monkeypatch.setattr(dash.cdr1_client, "build_client",
+                        lambda: _FakeCdr1(patients=[]))
+    monkeypatch.setattr(dash, "_eps_patient_units", lambda g: {"org-z"})
+    assert dash._patient_orgs("new", ("org-A",), False) == ()
+
+
+def test_eps_unreachable_keeps_the_old_answers(monkeypatch):
+    monkeypatch.setattr(dash, "_eps_patient_units", lambda g: None)
+    monkeypatch.setattr(dash.cdr1_client, "build_client",
+                        lambda: _FakeCdr1(patients=[]))
+    assert dash._patient_orgs("new", ("org-A",), False) is UNKNOWN_ORGS
+    monkeypatch.setattr(dash.cdr1_client, "build_client",
+                        lambda: _FakeCdr1(patients=[{"guid": "p1"}]))
+    assert dash._patient_orgs("new", ("org-A",), False) == ()
+
+
+def test_the_route_opens_a_new_patient_end_to_end(monkeypatch):
+    """Through the real decorator: no data in cdr1, listed at the caller's
+    unit in eps -> the gate admits (not 403 other_organisation)."""
+    from app.dashboard import access
+    monkeypatch.setattr(dash.cdr1_client, "build_client",
+                        lambda: _FakeCdr1(patients=[{"guid": "someone-else"}]))
+    monkeypatch.setattr(dash, "_eps_patient_units", lambda g: {"org-a"})
+    app = _app()
+    with app.test_request_context("/dashboard/patients/new"):
+        from flask import g
+        g.access_blob = {"user_type": "professional", "is_su_admin": False,
+                         "affiliations": [{"care_unit_guid": "org-A", "role": "doctor"}],
+                         "session_phases": ["care-delivery"]}
+        monkeypatch.setattr(access, "has_care_delivery_access", lambda b: True)
+        monkeypatch.setattr(access, "_has_care_role", lambda: True)
+        monkeypatch.setattr(access, "scope_org_guids", lambda b: ["org-A"])
+        d = access.assert_patient_open("new", dash._org_lookup("new"))
+        assert d.caller_org_guids == ("org-A",)
