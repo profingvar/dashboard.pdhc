@@ -986,3 +986,5 @@ NOT deployed (ips.pdhc's route is committed as e1d8ac5, also not deployed).
 - 2026-12-02 #1072 bulk vidimering + task answers on "EPS att granska": /Users/martiningvar/T7_sidewinder/dashboard.pdhc/app/routes/eps_review.py, /Users/martiningvar/T7_sidewinder/dashboard.pdhc/app/services/cdr_review_client.py, /Users/martiningvar/T7_sidewinder/dashboard.pdhc/app/templates/eps_review.html, /Users/martiningvar/T7_sidewinder/dashboard.pdhc/app/static/css/dashboard.css, /Users/martiningvar/T7_sidewinder/dashboard.pdhc/app/tests/test_eps_review_bulk_1072.py (NEW, 19), /Users/martiningvar/T7_sidewinder/dashboard.pdhc/progress.md, /Users/martiningvar/T7_sidewinder/dashboard.pdhc/changed_files.md
 
 - 2026-12-02 /Users/martiningvar/T7_sidewinder/dashboard.pdhc/app/routes/dashboard.py, app/tests/test_dashboard_routes.py — a patient with no data yet opens (eps decides who is listed where)
+
+- 2026-12-02 shared patient card re-copied from eps (author shown on chips and entries), pins updated

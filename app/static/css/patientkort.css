@@ -242,6 +242,8 @@
 .pk-chip code { font-size: .85em; opacity: .85; }
 .pk-chip span { overflow-wrap: anywhere; }
 .pk-chip-note { font-size: .82em; font-weight: 600; color: var(--pk-muted); }
+/* Author, visible on the chip and the entry line (operator 2026-12-02). */
+.pk-chip-by { font-size: .82em; color: var(--pk-muted); }
 .pk-chip.is-inactive { background: var(--pk-surface); border-color: var(--pk-border-strong); color: var(--pk-muted); }
 .pk-chip.is-unbacked {
   background: var(--pk-warn-bg);
@@ -285,6 +287,7 @@
   padding: 4px 0 !important;
 }
 .pk-meta { font-size: .9em; color: var(--pk-faint); }
+.pk-by { white-space: nowrap; }
 .pk-more summary {
   cursor: pointer;
   color: var(--pk-accent);
