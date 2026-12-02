@@ -15,17 +15,8 @@
    style="display:inline-flex;align-items:center;min-height:44px;"
    href="{{ url_for('loggkontroll.page', guid=patient_guid) }}">Loggkontroll</a></p>
 {% endif %}
-{% if record_url %}
-<p style="margin:0 0 0.75rem;"><a class="btn" id="record-action" lang="sv"
-   style="display:inline-flex;align-items:center;min-height:44px;"
-   href="{{ record_url }}">{% if record_url.startswith('/journal/') %}Journal{% else %}Journal och utdrag{% endif %}</a>
-   {% if record_url.startswith('/journal/') %}<a class="btn" id="vardplan-action" lang="sv"
-   style="display:inline-flex;align-items:center;min-height:44px;"
-   href="{{ record_url }}/vardplan">Ny vårdplansnotering</a>{% endif %}
-   <a class="btn" id="record-worklist" lang="sv"
-   style="display:inline-flex;align-items:center;min-height:44px;"
-   href="{{ record_url.split('/patient/')[0] }}/vidimering">Svar att vidimera</a></p>
-{% endif %}
+{# Journal, Ny vårdplansnotering and Svar att vidimera are on the menu's second row
+   (operator 2026-12-02: no duplicated Journal button on the page). #}
 <div class="dash-grid" id="dashboard" data-patient-guid="{{ patient_guid }}">
 
   <section class="dash-pk-host" id="panel-card" aria-labelledby="card-heading" aria-busy="true">

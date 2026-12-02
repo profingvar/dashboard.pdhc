@@ -74,6 +74,8 @@ def test_the_second_row_appears_on_the_open_patients_pages(client, as_user, path
     assert _links(sub) == [
         (f"/dashboard/view/{PATIENT}", "Patientens dashboard"),
         (f"/journal/patient/{PATIENT}", "Journal"),
+        (f"/journal/patient/{PATIENT}/vardplan", "Ny vårdplansnotering"),
+        ("/journal/vidimering", "Svar att vidimera"),
         (f"/patient/{PATIENT}/dokument", "Dokument och utlämnanden"),
         (f"https://request.test/service-requests/create?patient={PATIENT}", "Beställ vård"),
         (f"/bjud-in-patient/{PATIENT}", "Bjud in till patientappen")]
@@ -133,7 +135,10 @@ def test_every_menu_link_carries_the_guid_never_a_personnummer(client, as_user, 
     for path in PATIENT_PAGES + [f"/journal/patient/{PATIENT}"]:
         html = _get(client, path)
         sub, top = _nav(html, "nav-patient"), _nav(html, "nav-top")
-        for href, _ in _links(sub):
+        for href, text in _links(sub):
+            if text == "Svar att vidimera":     # the worklist, not one patient's page
+                assert href == "/journal/vidimering", href
+                continue
             assert PATIENT in href, href
         assert not PNR.search(sub) and not PNR.search(top), path
 
@@ -206,3 +211,15 @@ def test_the_journal_page_opens_the_tab_and_keeps_the_discharge_button(client, a
     assert "Utdrag och utlämnanden i record.pdhc" not in html
     assert f'href="{REC}/patient/{PATIENT}/utskrivningsrapport/{enc}"' in html
     assert "Utskrivningsrapport (EEHRxF)" in html
+
+
+def test_the_patient_dashboard_has_no_duplicated_journal_button(client, as_user):
+    """Operator 2026-12-02: Journal, Ny vårdplansnotering and Svar att
+    vidimera are on the second row only, not as buttons on the page."""
+    as_user(doctor())
+    html = _get(client, f"/dashboard/view/{PATIENT}")
+    assert html.count(f'href="/journal/patient/{PATIENT}"') == 1
+    assert html.count(">Ny vårdplansnotering</a>") == 1
+    assert html.count(">Svar att vidimera</a>") == 1
+    for gone in ('id="record-action"', 'id="vardplan-action"', 'id="record-worklist"'):
+        assert gone not in html

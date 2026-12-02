@@ -30,7 +30,7 @@ GUID_ARGS = ("guid", "patient_guid")
 #: which item is the current one, by endpoint / blueprint
 _ACTIVE = {"dashboard.patient_view": "dashboard", "charts.charts_page": "dashboard",
            "documents.page": "documents", "loggkontroll.page": "documents"}
-_ACTIVE_BLUEPRINT = {"invite": "invite"}
+_ACTIVE_BLUEPRINT = {"invite": "invite", "vidimering": "vidimering"}
 
 
 def canonical(raw) -> Optional[str]:
@@ -55,12 +55,18 @@ def build(blob, guid: str) -> list[dict]:
     """The second row's items for this viewer and patient."""
     from app.routes.loggkontroll import record_base, record_link
     active = _ACTIVE.get(request.endpoint or "") or _ACTIVE_BLUEPRINT.get(request.blueprint or "") or (
-        "journal" if request.blueprint in ("journal", "vidimering") else "")
+        ("vardplan" if (request.endpoint or "").endswith("vardplan") else "journal")
+        if request.blueprint == "journal" else "")
     items = [{"key": "dashboard", "label": "Patientens dashboard", "id": "patient-dashboard-nav",
               "href": url_for("dashboard.patient_view", guid=guid)}]
     journal = record_link(blob, guid)
     if journal.startswith("/journal/"):
         items.append({"key": "journal", "label": "Journal", "id": "journal-nav", "href": journal})
+        # operator 2026-12-02: moved here from buttons on the patient dashboard
+        items.append({"key": "vardplan", "label": "Ny vårdplansnotering", "id": "vardplan-nav",
+                      "href": journal + "/vardplan"})
+        items.append({"key": "vidimering", "label": "Svar att vidimera", "id": "vidimering-nav",
+                      "href": url_for("vidimering.worklist")})
     if record_base(blob):
         items.append({"key": "documents", "label": "Dokument och utlämnanden",
                       "id": "documents-nav", "href": url_for("documents.page", guid=guid)})
