@@ -21,7 +21,9 @@
 <nav style="display:flex;align-items:center;gap:1rem;">
   <a href="https://www.pdhc.se/services.html" style="color:white;font-size:0.9rem;">PDHC / services</a>
   <a href="{{ url_for('picker.select') }}" style="color:white;font-weight:700;font-size:1rem;{% if request.path in ['/select', '/'] %}text-decoration:underline;{% endif %}">choose patient</a>
-  <a href="/nurse" style="color:white;font-size:0.9rem;{% if request.path.startswith('/nurse') or request.path == '/workspace' or '/charts' in request.path %}text-decoration:underline;{% endif %}">Dashboard</a>
+  {# The "Dashboard" link to /nurse was removed 2026-12-02 (operator): /nurse is
+     nurse/admin only, so a doctor got 403. The patient's dashboard is reached
+     by choosing the patient. #}
   {# #1044: the EPS review queue. The number is what cdr1 answered; a failed
      read shows "?" (or nothing on a refusal), never 0. #}
   {% if g.current_user %}
