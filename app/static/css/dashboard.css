@@ -16,9 +16,16 @@ main { max-width: 1600px; }
   display: grid;
   gap: 1rem;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "card" "plan" "events";
+  /* Operator 2026-12-02: particulars, then the PLAN (metro map), then the EPS
+     summary as wide as the page, then events. The shared card (_patientkort)
+     is not changed: its two halves are lifted into this grid with
+     display:contents, so .pk-side and .pk-main become grid items here. */
+  grid-template-areas: "side" "plan" "eps" "events";
 }
-.dash-pk-host { grid-area: card; }
+.dash-pk-host, .dash-pk-host > [data-role="body"], .dash-pk-host .pk { display: contents; }
+.dash-pk-host > .dash-status { grid-area: side; }
+.dash-pk-host .pk-side { grid-area: side; position: static; align-self: start; }
+.dash-pk-host .pk-main { grid-area: eps; }
 .dash-plan   { grid-area: plan; }
 .dash-events { grid-area: events; }
 .ev-series { margin-top: 0.75rem; min-width: 0; }
@@ -26,11 +33,10 @@ main { max-width: 1600px; }
 
 @media (min-width: 1000px) {
   .dash-grid {
-    grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
-    grid-template-areas: "card card" "plan events";
+    grid-template-columns: minmax(17rem, 24rem) minmax(0, 1fr);
+    grid-template-areas: "side plan" "eps eps" "events events";
   }
-  .dash-plan { max-height: 60vh; }
-  .dash-plan { align-self: start; }
+  .dash-plan { align-self: stretch; }
 }
 
 .dash-panel {
@@ -302,3 +308,30 @@ summary.rv-btn::-webkit-details-marker { display: none; }
   .cd-q { font-weight: 600; }
   .cd-k { display: block; }
 }
+
+/* ---- plan metro map (operator 2026-12-02) ---- */
+.metro { position: relative; min-width: 0; }
+.metro-scroll { overflow-x: auto; }
+.metro-svg { display: block; width: 100%; min-width: 640px; height: auto; font-size: 13px; }
+.metro-grid { stroke: var(--border); stroke-width: 1; }
+.metro-tick, .metro-sub, .metro-count, .metro-now-label { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.metro-now { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 4 3; }
+.metro-now-label { fill: var(--primary); font-weight: 600; }
+.metro-plan { fill: var(--text); font-weight: 700; }
+.metro-action { fill: var(--text); }
+.metro-c0 { --line: #0072b2; } .metro-c1 { --line: #d55e00; } .metro-c2 { --line: #009e73; }
+.metro-c3 { --line: #cc79a7; } .metro-c4 { --line: #e69f00; } .metro-c5 { --line: #56b4e9; }
+.metro-trunk, .metro-track { stroke: var(--line); stroke-width: 5; stroke-linecap: round; }
+.metro-link { stroke: var(--line); stroke-width: 2; stroke-dasharray: 2 4; opacity: .7; }
+.metro-band { fill: var(--line); cursor: help; }
+.metro-origin { fill: var(--line); }
+.metro-station { fill: var(--card-bg); stroke: var(--line); stroke-width: 3; cursor: help; }
+.metro-station:hover, .metro-station:focus, .metro-band:hover, .metro-band:focus { stroke: var(--text); stroke-width: 3; outline: none; }
+.metro-tip { position: absolute; z-index: 20; max-width: 22rem; padding: 0.5rem 0.7rem; border-radius: 6px;
+  background: var(--text); color: var(--card-bg); font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,.25); pointer-events: none; }
+.metro-tip ul { margin: 0.2rem 0 0; padding-left: 1rem; }
+.metro-tip-meta { opacity: .85; font-variant-numeric: tabular-nums; }
+.metro-tip-h { margin-top: 0.35rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: .85; }
+.metro-untimed { margin: 0.5rem 0 0; padding-left: 1rem; color: var(--text-muted); font-size: 0.85rem; }
+.plan-details { margin-top: 0.8rem; }
+.plan-details > summary { cursor: pointer; color: var(--text-muted); font-size: 0.88rem; padding: 0.4rem 0; }

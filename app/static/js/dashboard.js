@@ -320,6 +320,194 @@
     host.appendChild(box);
   }
 
+  /* ---- metro map (operator 2026-12-02) ---------------------------------
+   * Every plan in ONE timed diagram. A plan is a coloured line; each of its
+   * ACTIONS is a track in that colour, with a station at every time it is to
+   * happen (server: app/dashboard/metro.py). A dense action (CGM every 15
+   * min) is a band with its count. Hover or focus a station: the
+   * transactions that action asks for. Plans with no time are listed below.
+   */
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var LINE_COLOURS = 6;
+  function svg(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  }
+  function stamp(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) { return iso || ''; }
+    try {
+      return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm',
+        dateStyle: 'short', timeStyle: 'short' }).format(d);
+    } catch (e) { return iso.slice(0, 16).replace('T', ' '); }
+  }
+  function txLine(t) {
+    var bits = [t.name];
+    var r = [];
+    if (t.rangeMin !== null && t.rangeMin !== undefined) { r.push(t.rangeMin); }
+    if (t.rangeMax !== null && t.rangeMax !== undefined) { r.push(t.rangeMax); }
+    if (r.length === 2) { bits.push(r[0] + '–' + r[1] + (t.unit ? ' ' + t.unit : '')); }
+    else if (t.unit) { bits.push(t.unit); }
+    if (t.requirementType === 'optional') { bits.push('valfri'); }
+    return bits.join(' · ');
+  }
+
+  function renderMetro(host, data) {
+    host.textContent = '';
+    var plans = (data.plans || []).filter(function (p) { return (p.actions || []).length; });
+    var timed = plans.filter(function (p) { return p.t0; });
+    var untimed = plans.filter(function (p) { return !p.t0; });
+    if (!plans.length) { return; }
+
+    var lo = Infinity, hi = -Infinity;
+    timed.forEach(function (p) {
+      p.actions.forEach(function (a) {
+        var f = Date.parse(a.firstAt), l = Date.parse(a.lastAt);
+        if (!isNaN(f)) { lo = Math.min(lo, f); }
+        if (!isNaN(l)) { hi = Math.max(hi, l); }
+      });
+    });
+    var now = Date.parse(data.now) || Date.now();
+    var tip = el('div', 'metro-tip');
+    tip.setAttribute('role', 'tooltip');
+    tip.id = 'metro-tip';
+    tip.hidden = true;
+
+    if (timed.length && isFinite(lo)) {
+      lo = Math.min(lo, now); hi = Math.max(hi, now);
+      if (hi - lo < 86400000) { hi = lo + 86400000; }
+      var pad = (hi - lo) * 0.03; lo -= pad; hi += pad;
+      var W = 1000, LABEL = 230, RIGHT = 20, TOP = 26, ROW = 26, GAP = 16;
+      var rows = 0;
+      timed.forEach(function (p) { rows += 1 + p.actions.length; });
+      var H = TOP + rows * ROW + (timed.length - 1) * GAP + 10;
+      var x = function (t) { return LABEL + (t - lo) / (hi - lo) * (W - LABEL - RIGHT); };
+      var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, 'class': 'metro-svg',
+                              role: 'img', 'aria-label': 'Planernas åtgärder över tid' });
+      // time axis: ~6 ticks, at whole days
+      var DAY = 86400000, span = hi - lo, step = DAY;
+      [1, 2, 7, 14, 30, 60, 90, 180, 365].some(function (d) { step = d * DAY; return span / step <= 7; });
+      var t = Math.ceil(lo / DAY) * DAY;
+      for (; t <= hi; t += step) {
+        root.appendChild(svg('line', { x1: x(t), x2: x(t), y1: TOP - 6, y2: H, 'class': 'metro-grid' }));
+        var tl = svg('text', { x: x(t), y: TOP - 10, 'class': 'metro-tick', 'text-anchor': 'middle' });
+        tl.textContent = day(new Date(t).toISOString());
+        root.appendChild(tl);
+      }
+      root.appendChild(svg('line', { x1: x(now), x2: x(now), y1: TOP - 6, y2: H, 'class': 'metro-now' }));
+      var nl = svg('text', { x: x(now) + 4, y: H - 4, 'class': 'metro-now-label' });
+      nl.textContent = 'nu';
+      root.appendChild(nl);
+
+      var y = TOP;
+      timed.forEach(function (p, pi) {
+        var c = 'metro-c' + (pi % LINE_COLOURS);
+        var g = svg('g', { 'class': c });
+        var name = (p.planDefinitionName || p.carePlanTitle || 'Plan') +
+          (p.planDefinitionVersion ? ' v' + p.planDefinitionVersion : '');
+        var head = svg('text', { x: 4, y: y + 14, 'class': 'metro-plan' });
+        head.textContent = name;
+        g.appendChild(head);
+        var sub = svg('text', { x: LABEL - 8, y: y + 14, 'class': 'metro-sub', 'text-anchor': 'end' });
+        sub.textContent = p.t0Source === 'ordered_at' ? 'från beställningsdagen' : 'start ' + day(p.t0);
+        g.appendChild(sub);
+        var trunkTop = y + ROW;
+        y += ROW;
+        p.actions.forEach(function (a) {
+          var cy = y + ROW / 2;
+          var lab = svg('text', { x: 16, y: cy + 4, 'class': 'metro-action' });
+          lab.textContent = a.title;
+          var tt = svg('title'); tt.textContent = a.title + ' — ' + a.timingText; lab.appendChild(tt);
+          g.appendChild(lab);
+          var x0 = x(Date.parse(a.firstAt)), x1 = x(Date.parse(a.lastAt));
+          g.appendChild(svg('line', { x1: x(Date.parse(p.t0)), x2: x0, y1: cy, y2: cy, 'class': 'metro-link' }));
+          var detail = { plan: name, action: a };
+          if (a.dense) {
+            var band = svg('rect', { x: x0, y: cy - 5, width: Math.max(4, x1 - x0), height: 10,
+                                     rx: 5, 'class': 'metro-band', tabindex: 0,
+                                     'aria-describedby': 'metro-tip' });
+            band.setAttribute('aria-label', a.title + ', ' + a.timingText);
+            hookTip(band, tip, host, detail, null);
+            g.appendChild(band);
+            var cnt = svg('text', { x: Math.min(x1 + 6, W - RIGHT), y: cy + 4, 'class': 'metro-count' });
+            cnt.textContent = a.count === null ? 'tills vidare' : a.count + ' ggr';
+            g.appendChild(cnt);
+          } else {
+            if (x1 > x0) {
+              g.appendChild(svg('line', { x1: x0, x2: x1, y1: cy, y2: cy, 'class': 'metro-track' }));
+            }
+            var occ = a.occurrences || [];
+            var gapPx = occ.length > 1 ? (x1 - x0) / (occ.length - 1) : 99;
+            var rad = gapPx < 16 ? Math.max(3, gapPx / 2.6) : 6;
+            occ.forEach(function (o, i) {
+              var st = svg('circle', { cx: x(Date.parse(o)), cy: cy, r: rad, 'class': 'metro-station',
+                                       tabindex: 0, 'aria-describedby': 'metro-tip' });
+              st.setAttribute('aria-label', a.title + ' ' + stamp(o));
+              hookTip(st, tip, host, detail, { at: o, n: i + 1, of: a.occurrences.length });
+              g.appendChild(st);
+            });
+          }
+          y += ROW;
+        });
+        // the plan's trunk: from T0 down along its actions
+        var tx0 = x(Date.parse(p.t0));
+        g.insertBefore(svg('line', { x1: tx0, x2: tx0, y1: trunkTop + ROW / 2,
+                                     y2: y - ROW / 2, 'class': 'metro-trunk' }), g.firstChild);
+        g.appendChild(svg('circle', { cx: tx0, cy: trunkTop - 6, r: 4, 'class': 'metro-origin' }));
+        root.appendChild(g);
+        y += GAP;
+      });
+      var wrap = el('div', 'metro-scroll');
+      wrap.appendChild(root);
+      host.appendChild(wrap);
+      if (timed.some(function (p) { return p.t0Source === 'ordered_at'; })) {
+        host.appendChild(el('p', 'dash-note',
+          'Startdatum saknas i beställningen — tiderna räknas från beställningsdagen.'));
+      }
+    }
+    if (untimed.length) {
+      var ul = el('ul', 'metro-untimed');
+      untimed.forEach(function (p) {
+        ul.appendChild(el('li', null, (p.planDefinitionName || 'Plan') + ' — ingen tidpunkt att räkna från (' +
+          p.actions.map(function (a) { return a.title; }).join(', ') + ')'));
+      });
+      host.appendChild(ul);
+    }
+    host.appendChild(tip);
+  }
+
+  function hookTip(node, tip, host, d, occ) {
+    function show() {
+      tip.textContent = '';
+      tip.appendChild(el('strong', null, d.action.title));
+      tip.appendChild(el('div', 'metro-tip-meta', d.plan + ' · ' + d.action.timingText));
+      if (occ) {
+        tip.appendChild(el('div', 'metro-tip-meta', stamp(occ.at) + ' · ' + occ.n + ' av ' + occ.of));
+      } else if (d.action.firstAt) {
+        tip.appendChild(el('div', 'metro-tip-meta', stamp(d.action.firstAt) + ' – ' + stamp(d.action.lastAt) +
+          (d.action.count === null ? ' (inget slut i planen)' : ' · ' + d.action.count + ' gånger')));
+      }
+      var txs = d.action.transactions || [];
+      tip.appendChild(el('div', 'metro-tip-h', txs.length ? 'Transaktioner' : 'Inga transaktioner i planen'));
+      var ul = el('ul');
+      txs.forEach(function (t) { ul.appendChild(el('li', null, txLine(t))); });
+      tip.appendChild(ul);
+      tip.hidden = false;
+      var hb = host.getBoundingClientRect(), nb = node.getBoundingClientRect();
+      var left = nb.left - hb.left + nb.width / 2 + 10;
+      left = Math.max(0, Math.min(left, hb.width - tip.offsetWidth));
+      tip.style.left = left + 'px';
+      tip.style.top = (nb.bottom - hb.top + 6) + 'px';
+    }
+    function hide() { tip.hidden = true; }
+    node.addEventListener('mouseenter', show);
+    node.addEventListener('focus', show);
+    node.addEventListener('mouseleave', hide);
+    node.addEventListener('blur', hide);
+    node.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hide(); } });
+  }
+
   function loadPlan() {
     var p = panel('panel-plan');
     var picker = p.body.querySelector('[data-role="plan-picker"]');
@@ -344,6 +532,7 @@
       }
 
       var plans = data.plans || [];
+      renderMetro(p.body.querySelector('[data-role="plan-metro"]'), data);
       picker.textContent = '';
       p.body.querySelector('[data-role="plan-select"]').hidden = plans.length < 2;
       plans.forEach(function (pl, i) {

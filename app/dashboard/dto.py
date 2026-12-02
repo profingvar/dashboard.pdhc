@@ -150,6 +150,36 @@ class PlanItem:
 
 
 @dataclass(frozen=True)
+class PlanTransaction:
+    """One transaction an action asks for (what is to be measured/answered)."""
+    transaction_guid: str | None
+    name: str
+    unit: str | None = None
+    range_min: Any = None
+    range_max: Any = None
+    requirement_type: str | None = None
+    response_type_name: str | None = None
+
+
+@dataclass(frozen=True)
+class PlanAction:
+    """One ACTION (PlanDefinition activity) placed in time, for the plan
+    panel's metro map (operator 2026-12-02). `occurrences` lists every time it
+    happens when there are few; a dense action (`dense`) gives only
+    `first_at`/`last_at` and `count`. `count` None = no end in the plan."""
+    guid: str | None
+    title: str
+    sort_order: int = 0
+    timing_text: str = ""
+    first_at: str | None = None
+    last_at: str | None = None
+    count: int | None = None
+    dense: bool = False
+    occurrences: tuple[str, ...] = ()
+    transactions: tuple[PlanTransaction, ...] = ()
+
+
+@dataclass(frozen=True)
 class PlanSummary:
     #: None for a plan read from a ServiceRequest (`source="service_request"`).
     #: Production held ZERO CarePlans on 2026-11-12 while 28 ServiceRequests
@@ -171,6 +201,12 @@ class PlanSummary:
     #: fact about the order; NEVER a T+ origin — that is `period_start` only,
     #: and it is None on every production ServiceRequest.
     ordered_at: str | None = None
+    #: The metro map's time origin and where it came from: "period_start", or
+    #: "ordered_at" when the order has no start (then the map SAYS so; it is
+    #: never used as a T+ origin anywhere else), or None (no map times).
+    t0: str | None = None
+    t0_source: str | None = None
+    actions: tuple[PlanAction, ...] = ()
 
 
 # --------------------------------------------------------------------------

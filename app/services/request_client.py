@@ -486,7 +486,19 @@ def build_order_summary(
                 plan_activity_guid=str(visit) if visit else None,
             ))
     pd_name, pd_version = _plan_definition_meta(service_request)
+    # Metro map (operator 2026-12-02): T0 = period_start, else the order date
+    # (stated as such on the map; never a T+ origin elsewhere).
+    from app.dashboard import metro
+    t0 = metro.parse_dt(scheduled_at)
+    t0_source = "period_start" if t0 else None
+    if t0 is None:
+        t0 = metro.parse_dt(service_request.get("created_at"))
+        t0_source = "ordered_at" if t0 else None
+    plan_actions = metro.actions(snapshot, t0, metro.parse_dt(service_request.get("period_end")))
     return PlanSummary(
+        t0=metro._iso(t0) if t0 else None,
+        t0_source=t0_source,
+        actions=plan_actions,
         care_plan_guid=None,
         care_plan_title=snapshot.get("title") or None,
         plan_definition_name=pd_name,

@@ -103,9 +103,22 @@ def test_panels_contain_overscroll_and_targets_are_44px():
     assert re.search(r"min-width:\s*44px", target)
 
 
-def test_the_plan_column_is_designed_for_320px():
+def test_layout_particulars_beside_plan_then_eps_full_width():
+    """Operator 2026-12-02: Plan beside the particulars, the EPS summary below
+    as wide as the page, events last. The shared card is lifted into the grid
+    with display:contents, never edited."""
     css = _css()
-    assert re.search(r"grid-template-columns:\s*minmax\(320px,\s*1fr\)\s*minmax\(0,\s*2fr\)", css)
+    assert re.search(r'grid-template-areas:\s*"side plan"\s*"eps eps"\s*"events events"', css)
+    assert re.search(r'grid-template-areas:\s*"side"\s*"plan"\s*"eps"\s*"events"', css)
+    assert re.search(r"\.dash-pk-host \.pk-main\s*\{\s*grid-area:\s*eps", css)
+    assert "display: contents" in css
+
+
+def test_the_plan_panel_is_a_metro_map_with_transactions_on_hover():
+    html = (STATIC.parent / "templates" / "dashboard.html").read_text()
+    assert 'data-role="plan-metro"' in html
+    js = _js()
+    assert "renderMetro(" in js and "Transaktioner" in js and "mouseenter" in js
 
 
 # --------------------------------------------------------------------------

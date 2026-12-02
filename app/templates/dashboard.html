@@ -32,13 +32,19 @@
     <h2 id="plan-heading">Plan</h2>
     <div class="dash-status" data-role="status" role="status">Hämtar planer…</div>
     <div data-role="body" hidden>
-      <div class="plan-select" data-role="plan-select" hidden>
-        <label for="plan-picker">Plan</label>
-        <select id="plan-picker" data-role="plan-picker"></select>
-      </div>
       <div data-role="plan-banners" class="dash-banners"></div>
-      <div data-role="plan-current"></div>
-      <div data-role="plan-unordered"></div>
+      {#- Operator 2026-12-02: every plan in ONE timed metro map. A station is an
+          action at a time; hovering or focusing it lists its transactions. #}
+      <div class="metro" data-role="plan-metro"></div>
+      <details class="plan-details">
+        <summary>Transaktioner och mätningar per plan</summary>
+        <div class="plan-select" data-role="plan-select" hidden>
+          <label for="plan-picker">Plan</label>
+          <select id="plan-picker" data-role="plan-picker"></select>
+        </div>
+        <div data-role="plan-current"></div>
+        <div data-role="plan-unordered"></div>
+      </details>
     </div>
   </section>
 
