@@ -288,6 +288,8 @@
 }
 .pk-meta { font-size: .9em; color: var(--pk-faint); }
 .pk-by { white-space: nowrap; }
+/* Who ended an entry or a diagnosis (operator 2026-12-02). */
+.pk-ended { font-style: italic; }
 .pk-more summary {
   cursor: pointer;
   color: var(--pk-accent);
