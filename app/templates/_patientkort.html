@@ -74,13 +74,20 @@
         </div>
       </dl>
     </div>
-    {%- if pk.banners %}
+    {%- if pk.banners or pk.corrections %}
     <ul class="pk-banners" aria-label="Status">
       {%- for b in pk.banners %}
       <li class="pk-p"><span class="pk-banner pk-banner--{{ b.level }}">
         {%- if b.prov %}<button type="button" class="pk-t" aria-describedby="{{ b.prov.id }}">{{ b.text }}</button>{% else %}{{ b.text }}{% endif -%}
       </span>{{ pop(b.prov) }}</li>
       {%- endfor %}
+      {#- The patient's open correction requests (operator 2026-12-03). eps
+          puts them in `pk` for an SU reader only; "Hantera" needs the host's
+          SU-only edit link too. #}
+      {%- if pk.corrections %}
+      <li id="pk-corrections"><span class="pk-banner pk-banner--warning">Begärd rättelse ({{ pk.corrections.open }}): {{ pk.corrections.fields | join(', ') }}</span>
+        {%- if edit_identity_url %} <a class="btn btn-sm pk-edit" id="pk-corrections-handle" href="{{ edit_identity_url }}">Hantera</a>{% endif %}</li>
+      {%- endif %}
     </ul>
     {%- endif %}
   </header>

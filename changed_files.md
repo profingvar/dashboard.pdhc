@@ -994,3 +994,5 @@ NOT deployed (ips.pdhc's route is committed as e1d8ac5, also not deployed).
 - 2026-12-03 shared patient card re-copied from eps (avslutad av), pins updated
 
 - 2026-12-03 app/routes/dashboard.py (_edit_identity_url), shared card re-copied, pins — "Ändra personuppgifter" for SU
+
+- 2026-12-03 shared patient card re-copied from eps (Begärd rättelse, SU only), pin updated

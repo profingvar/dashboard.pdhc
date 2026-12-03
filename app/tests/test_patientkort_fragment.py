@@ -26,7 +26,7 @@ APP_DIR = Path(__file__).resolve().parents[1]
 #: shared card is made in eps and re-copied; this makes drift visible.
 SHARED = {
     "templates/_patientkort.html":
-        "8fb9d6cf28957bb24c8ea8cf513f9db8142798189599e1dbda7971d7dea99fd6",
+        "6df653c13b9394281bbc5759121395ba9ed9ef7cccf43040beb04ac1dfb87163",
     "static/css/patientkort.css":
         "5068cb96977621e05490c3016a51219e42b2627a6dbbfe29c047dcac4df7252b",
 }
