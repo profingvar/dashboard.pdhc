@@ -380,6 +380,29 @@ def _edit_summary_url(guid: str):
     return f"{eps}/admin/patients/{g_}/sammanfattning?return={back}"
 
 
+def _edit_identity_url(guid: str):
+    """"Ändra personuppgifter" on the card (operator 2026-12-03): eps's SU-only
+    form (name, personnummer, birth date, sex) on the patient's eps page, with
+    the way BACK here. Offered to an SU admin only; eps refuses everyone else
+    itself. Same URL rules as `_edit_summary_url`."""
+    import uuid
+    from urllib.parse import quote
+    from flask import current_app, g as _g
+    blob = getattr(_g, "access_blob", None)
+    if not (isinstance(blob, dict) and blob.get("is_su_admin")):
+        return None
+    eps = str(current_app.config.get("EPS_PUBLIC_URL") or "").strip().rstrip("/")
+    me = str(current_app.config.get("DASHBOARD_PUBLIC_URL") or "").strip().rstrip("/")
+    if not eps.startswith("https://") or not me.startswith("https://"):
+        return None
+    try:
+        g_ = uuid.UUID(str(guid))
+    except (ValueError, TypeError):
+        return None
+    back = quote(f"{me}/dashboard/view/{g_}", safe="")
+    return f"{eps}/admin/patients/{g_}?return={back}#pd-identity-edit"
+
+
 @bp.get("/patients/<guid>/patientkort")
 @dashboard_patient_read(org_lookup=_org_lookup)
 def patient_patientkort(guid: str):
@@ -407,7 +430,8 @@ def patient_patientkort(guid: str):
     if state == "ok":
         return render_template("_patientkort.html", pk=pk,
                                new_diagnosis_url=_new_diagnosis_url(guid),
-                               edit_summary_url=_edit_summary_url(guid))
+                               edit_summary_url=_edit_summary_url(guid),
+                               edit_identity_url=_edit_identity_url(guid))
     status, message, hint = _PK_UNAVAILABLE[state]
     from flask import g as _g
     _g._audit_payload_snapshot = {

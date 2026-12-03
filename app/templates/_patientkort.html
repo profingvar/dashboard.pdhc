@@ -50,7 +50,10 @@
   <div class="pk-card pk-side">
   <header class="pk-head">
     <div class="pk-ident">
-      <p class="pk-kicker">Patientkort</p>
+      <p class="pk-kicker">Patientkort
+        {#- A host page may offer "Ändra personuppgifter" to an SU admin
+            (operator 2026-12-03): eps's SU-only form. The host builds the URL. #}
+        {%- if edit_identity_url %} <a class="btn btn-sm pk-edit" id="pk-edit-identity" href="{{ edit_identity_url }}">Ändra personuppgifter</a>{% endif %}</p>
       <h1 class="pk-name" id="pk-name"><span class="pk-p"><button type="button" class="pk-t" aria-describedby="{{ pk.name_prov.id }}">{{ pk.name }}</button>{{ pop(pk.name_prov) }}</span></h1>
       <dl class="pk-facts">
         {%- for f in pk.fields %}

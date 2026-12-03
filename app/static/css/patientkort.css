@@ -402,3 +402,6 @@ span.pk-p { display: inline-block; max-width: 100%; }
 
 /* "Ändra" in the Patientsammanfattning heading (operator 2026-12-02). */
 .pk-h .pk-edit { margin-left: auto; font-size: 0.8rem; font-weight: 600; text-transform: none; letter-spacing: 0; }
+/* "Ändra personuppgifter" beside the kicker, SU only (operator 2026-12-03). */
+.pk-kicker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pk-kicker .pk-edit { margin-left: auto; font-size: 0.8rem; font-weight: 600; text-transform: none; letter-spacing: 0; }

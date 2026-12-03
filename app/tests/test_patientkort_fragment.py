@@ -26,9 +26,9 @@ APP_DIR = Path(__file__).resolve().parents[1]
 #: shared card is made in eps and re-copied; this makes drift visible.
 SHARED = {
     "templates/_patientkort.html":
-        "daf96347001be43b79ae0cf8167e5ad899dc4416f55c4ec3981cddaa94ddc730",
+        "8fb9d6cf28957bb24c8ea8cf513f9db8142798189599e1dbda7971d7dea99fd6",
     "static/css/patientkort.css":
-        "36ae52173814a7814b46db9ed3b0d588ffe500c5e31a9b99389f5b111a902666",
+        "5068cb96977621e05490c3016a51219e42b2627a6dbbfe29c047dcac4df7252b",
 }
 
 
@@ -289,3 +289,28 @@ def test_no_eps_public_url_no_andra(monkeypatch):
     app.config["EPS_PUBLIC_URL"] = ""
     html = _get_guid(app, monkeypatch, "https://icd11.test")
     assert "pk-edit-summary" not in html
+
+
+
+# ── operator 2026-12-03: "Ändra personuppgifter" -> eps's SU form, and back ──
+
+def test_an_su_admin_gets_andra_personuppgifter_with_the_way_back(monkeypatch):
+    app = _app()
+    app.config["EPS_PUBLIC_URL"] = "https://eps.test"
+    app.config["DASHBOARD_PUBLIC_URL"] = "https://dash.test"
+    html = _get_guid(app, monkeypatch, "https://icd11.test")
+    assert (f'id="pk-edit-identity" href="https://eps.test/admin/patients/{PG}'
+            f'?return=https%3A%2F%2Fdash.test%2Fdashboard%2Fview%2F{PG}#pd-identity-edit">'
+            "Ändra personuppgifter</a>") in html
+
+
+def test_a_non_su_gets_no_andra_personuppgifter(monkeypatch):
+    app = _app()
+    app.config["EPS_PUBLIC_URL"] = "https://eps.test"
+    app.config["DASHBOARD_PUBLIC_URL"] = "https://dash.test"
+    _wire(monkeypatch, pk=pk_fixture())
+    with app.test_request_context(f"/dashboard/patients/{PG}/patientkort"):
+        g.access_blob = _non_admin()
+        assert dash._edit_identity_url(PG) is None
+        g.access_blob = dict(_non_admin(), is_su_admin=True)          # control
+        assert dash._edit_identity_url(PG)
