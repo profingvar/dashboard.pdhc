@@ -107,8 +107,6 @@ class Fake:
         self.eps_down = None     # None | Exception | int status
         self.eps_down_units = set()
         self.queries = []        # (url without query, query string)
-        self.corrections = {}    # eps: patient guid -> open correction requests
-        self.corrections_down = False
 
     def eps_roster_calls(self):
         return [c for c in self.calls if "/api/v1/clinics/" in c[1]]
@@ -145,12 +143,6 @@ class Fake:
             if query != "include_archived=true":
                 rows = [p for p in rows if not p.get("archived_at")]
             return _Resp(200, rows)
-        if url == f"{EPS}/api/v1/identity-corrections/open":
-            if self.corrections_down:
-                raise requests.ConnectionError("eps down")
-            if not self.blob.get("is_su_admin"):
-                return _Resp(403, {"error": "su_only"})
-            return _Resp(200, {"patients": self.corrections})
         m = re.fullmatch(rf"{EPS}/api/v1/patients/([^/]+)/(state|clinics|blocks)", url)
         if m:
             guid, what = m.groups()
@@ -480,37 +472,3 @@ def test_an_ARCHIVED_patient_is_on_no_list_even_with_cdr1_data(c, up):
     assert P_EPS in rows and P_CDR in rows                  # the controls
     asked = [q for u, q in up.queries if "/api/v1/clinics/" in u]
     assert asked and all(q == "include_archived=true" for q in asked)
-
-
-
-# ── operator 2026-12-03: "Visa rättelser i dashboardens patientlista" ─────
-
-def _su(c, up, units=(UNIT_A,)):
-    up.blob = _blob(units=units, is_su_admin=True)
-    with c.session_transaction() as s:
-        s["admin_read_reason"] = "test attest"
-
-
-def test_an_SU_sees_which_patients_asked_for_a_correction(c, up):
-    _su(c, up)
-    up.corrections = {P_EPS: 2, P_CDR: 1}
-    html = c.get("/select").get_data(as_text=True)
-    rows = _rows(html)
-    assert "Rättelse begärd (2)" in rows[P_EPS]
-    assert "Rättelse begärd" in rows[P_CDR] and "(1)" not in rows[P_CDR].split("Rättelse begärd")[1][:6]
-    assert "Rättelse begärd" not in rows[P_BOTH]                 # the control
-    assert 'id="corrections-note"' in html and "2 patienter har" in html
-
-
-def test_a_non_SU_is_never_shown_them_and_eps_is_not_asked(c, up):
-    up.corrections = {P_EPS: 2}
-    html = c.get("/select").get_data(as_text=True)
-    assert "Rättelse begärd" not in html and "corrections-" not in html
-    assert not [u for _, u, _ in up.calls if "identity-corrections" in u]
-
-
-def test_eps_down_is_said_not_shown_as_no_requests(c, up):
-    _su(c, up)
-    up.corrections_down = True
-    html = c.get("/select").get_data(as_text=True)
-    assert 'id="corrections-down"' in html and "Rättelse begärd" not in html

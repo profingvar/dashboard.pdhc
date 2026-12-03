@@ -141,21 +141,3 @@ def read_roster(units: list[dict]) -> Roster:
     else:
         r.status = "ok"
     return r
-
-
-
-def open_corrections() -> dict | None:
-    """{patient guid (lower): open correction requests} for an SU, from eps's
-    SU-only list (operator 2026-12-03), with the caller's bearer. None = eps
-    could not be asked (not configured, refused, down): the list then SAYS
-    so; it never shows "no requests" for an answer it did not get."""
-    try:
-        base = ic._eps_base()
-        _, data, _ = ic._get("eps", f"{base}/api/v1/identity-corrections/open")
-    except Exception:  # noqa: BLE001 - every failure is "unknown"
-        return None
-    pats = data.get("patients") if isinstance(data, dict) else None
-    if not isinstance(pats, dict):
-        return None
-    return {str(k).strip().lower(): int(v) for k, v in pats.items()
-            if isinstance(v, int) and v > 0}
