@@ -290,6 +290,12 @@
 .pk-by { white-space: nowrap; }
 /* Who ended an entry or a diagnosis (operator 2026-12-02). */
 .pk-ended { font-style: italic; }
+/* Felregistrerad (operator 2026-12-02): stays on the card, struck through and
+   marked, so the reader sees it was recorded and withdrawn. */
+.pk-chip.is-error { background: var(--pk-danger-bg); border-color: var(--pk-danger-border); color: var(--pk-danger-text); }
+.pk-chip.is-error > span:not(.pk-chip-note):not(.pk-chip-by),
+.pk-entry.is-error .pk-entry-name { text-decoration: line-through; }
+.pk-entry.is-error .pk-ended, .pk-chip.is-error .pk-ended { color: var(--pk-danger-text); font-weight: 600; }
 .pk-more summary {
   cursor: pointer;
   color: var(--pk-accent);

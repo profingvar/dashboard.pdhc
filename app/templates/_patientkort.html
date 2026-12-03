@@ -92,10 +92,10 @@
     <ul class="pk-chips">
       {%- for d in pk.diagnoses %}
       <li class="pk-p"><button type="button" aria-describedby="{{ d.prov.id }}"
-          class="pk-chip{% if not d.active %} is-inactive{% endif %}{% if not d.cdr_backed %} is-unbacked{% endif %}">
+          class="pk-chip{% if not d.active %} is-inactive{% endif %}{% if d.error %} is-error{% endif %}{% if not d.cdr_backed %} is-unbacked{% endif %}">
         {%- if d.code %}<code>{{ d.code }}</code>{% endif %}<span>{{ d.display }}</span>
         {%- if d.by %}<span class="pk-chip-by">· {{ d.by }}</span>{% endif %}
-        {%- if not d.active and d.status_text %}<span class="pk-chip-note">{{ d.status_text }}</span>{% endif %}
+        {%- if not d.active and d.status_text and not (d.error and d.ended) %}<span class="pk-chip-note">{{ d.status_text }}</span>{% endif %}
         {%- if d.ended %}<span class="pk-chip-by pk-ended">{{ d.ended }}</span>{% endif %}
         {%- if not d.cdr_backed %}<span class="pk-chip-note pk-chip-warn">ej förankrad i CDR</span>{% endif -%}
       </button>{{ pop(d.prov) }}</li>
@@ -136,14 +136,14 @@
         {%- if s.state == 'present' %}
         <ul class="pk-list">
           {%- for e in s.entries[:pk.entries_shown] %}
-          <li class="pk-p"><button type="button" class="pk-t pk-entry" aria-describedby="{{ e.prov.id }}"><span>{{ e.display }}</span>{% if e.meta or e.by or e.ended %}<span class="pk-meta">{{ e.meta }}{% if e.by %}{% if e.meta %} {% endif %}<span class="pk-by">· {{ e.by }}</span>{% endif %}{% if e.ended %}{% if e.meta or e.by %} {% endif %}<span class="pk-by pk-ended">· {{ e.ended }}</span>{% endif %}</span>{% endif %}</button>{{ pop(e.prov) }}</li>
+          <li class="pk-p"><button type="button" class="pk-t pk-entry{% if e.error %} is-error{% endif %}" aria-describedby="{{ e.prov.id }}"><span class="pk-entry-name">{{ e.display }}</span>{% if e.meta or e.by or e.ended %}<span class="pk-meta">{{ e.meta }}{% if e.by %}{% if e.meta %} {% endif %}<span class="pk-by">· {{ e.by }}</span>{% endif %}{% if e.ended %}{% if e.meta or e.by %} {% endif %}<span class="pk-by pk-ended">· {{ e.ended }}</span>{% endif %}</span>{% endif %}</button>{{ pop(e.prov) }}</li>
           {%- endfor %}
         </ul>
-        {%- if s.count > pk.entries_shown %}
-        <details class="pk-more"><summary>+{{ s.count - pk.entries_shown }} till</summary>
+        {%- if s.entries | length > pk.entries_shown %}
+        <details class="pk-more"><summary>+{{ s.entries | length - pk.entries_shown }} till</summary>
           <ul class="pk-list">
             {%- for e in s.entries[pk.entries_shown:] %}
-            <li class="pk-p"><button type="button" class="pk-t pk-entry" aria-describedby="{{ e.prov.id }}"><span>{{ e.display }}</span>{% if e.meta or e.by or e.ended %}<span class="pk-meta">{{ e.meta }}{% if e.by %}{% if e.meta %} {% endif %}<span class="pk-by">· {{ e.by }}</span>{% endif %}{% if e.ended %}{% if e.meta or e.by %} {% endif %}<span class="pk-by pk-ended">· {{ e.ended }}</span>{% endif %}</span>{% endif %}</button>{{ pop(e.prov) }}</li>
+            <li class="pk-p"><button type="button" class="pk-t pk-entry{% if e.error %} is-error{% endif %}" aria-describedby="{{ e.prov.id }}"><span class="pk-entry-name">{{ e.display }}</span>{% if e.meta or e.by or e.ended %}<span class="pk-meta">{{ e.meta }}{% if e.by %}{% if e.meta %} {% endif %}<span class="pk-by">· {{ e.by }}</span>{% endif %}{% if e.ended %}{% if e.meta or e.by %} {% endif %}<span class="pk-by pk-ended">· {{ e.ended }}</span>{% endif %}</span>{% endif %}</button>{{ pop(e.prov) }}</li>
             {%- endfor %}
           </ul>
         </details>
