@@ -33,6 +33,7 @@
   .pk-chip { font-size:.8em;line-height:1.3;padding:0 .35rem;border-radius:3px;
              border:1px solid var(--pk-waiting-edge);white-space:nowrap; }
   .pk-chip-unknown { border-style:dashed;color:var(--text-muted); }
+  .pk-chip-correction { border-color: var(--danger, #b91c1c); color: var(--danger, #b91c1c); font-weight:600; }
   .pk-banner { padding:.5rem .75rem;border-radius:4px;margin-bottom:.6rem;font-size:.92em;
                background:#fef3c7;border:1px solid #fde68a;color:#92400e; }
   .pk-note { color:var(--text-muted);font-size:.9em;margin:.2rem 0 .6rem; }
@@ -55,6 +56,11 @@
     so no observation data can be listed. Patients from the patient register are
     still listed below.
   </p>
+  {% endif %}
+  {% if corrections_state == 'unavailable' %}
+    <div class="pk-banner" id="corrections-down" role="alert">Begärda rättelser kunde inte läsas från patientregistret (eps).</div>
+  {% elif corrections_state == 'ok' and n_corrections %}
+    <div class="pk-banner" id="corrections-note">{{ n_corrections }} {{ 'patient har' if n_corrections == 1 else 'patienter har' }} begärt rättelse av personuppgifter (märkta i listan).</div>
   {% endif %}
   {% if roster is defined and roster %}
     {% if roster.status == "unavailable" %}
@@ -120,6 +126,9 @@
              onclick="event.stopPropagation()" class="pk-missing pk-not-in-eps">{{ absent_label|default('namn okänt') }}</a>
           {% endif %}
           <span class="pk-sub monospace">{{ p.units|join(', ') if p.units else p.guid[:8] ~ '…' }}</span>
+          {% if p.corrections_open %}
+          <span class="pk-wait"><span class="pk-chip pk-chip-correction" title="Patienten har begärt rättelse av personuppgifter. Hanteras av SU i eps.">Rättelse begärd{% if p.corrections_open > 1 %} ({{ p.corrections_open }}){% endif %}</span></span>
+          {% endif %}
           {% if wt and (wt.marks or wt.unknown) %}
           <span class="pk-wait">
             {% for src, n, text in wt.marks %}<span class="pk-chip pk-chip-{{ src }}">{{ text }}</span>{% endfor %}

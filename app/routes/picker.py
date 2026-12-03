@@ -152,6 +152,14 @@ def select():
                                      [p["guid"] for p in patients])
     for p in patients:
         p["waiting"] = marks.row(p["guid"]) if marks.applies else None
+    # Operator 2026-12-03: an SU sees which patients asked for a correction of
+    # their personal data. Asked only for an SU (eps refuses anyone else too).
+    blob = getattr(g, "access_blob", None) or {}
+    corrections = None
+    if blob.get("is_su_admin") is True:
+        corrections = eps_roster.open_corrections()
+    for p in patients:
+        p["corrections_open"] = (corrections or {}).get(p["guid"].lower(), 0)
 
     g._audit_n_rows = len(patients)
     # Counts and states only: never a name or a personnummer.
@@ -177,5 +185,8 @@ def select():
         is_admin=is_admin,
         max_units=eps_roster.MAX_UNITS,
         waiting=marks,
+        corrections_state=(None if blob.get("is_su_admin") is not True
+                           else "ok" if corrections is not None else "unavailable"),
+        n_corrections=sum(1 for p in patients if p["corrections_open"]),
         waiting_sources=waiting_mod.SOURCE_SV,
     )
