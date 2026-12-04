@@ -59,15 +59,17 @@ def test_helper_new_name_wins(monkeypatch):
     assert eps_env("BASE_URL") == NEW
 
 
-def test_helper_old_name_still_works(monkeypatch):
+# Phase 4 (#1028, 2026-12-04): the IPS_* fallback is REMOVED. Each test that
+# proved the old name still worked now proves the old name is never read.
+def test_helper_old_name_is_never_read(monkeypatch):
     monkeypatch.setenv("IPS_BASE_URL", OLD)
-    assert eps_env("BASE_URL") == OLD
+    assert eps_env("BASE_URL") == ""
 
 
-def test_helper_blank_new_name_falls_back(monkeypatch):
+def test_helper_blank_new_name_does_not_fall_back(monkeypatch):
     monkeypatch.setenv("EPS_BASE_URL", "")
     monkeypatch.setenv("IPS_BASE_URL", OLD)
-    assert eps_env("BASE_URL") == OLD
+    assert eps_env("BASE_URL") == ""
 
 
 def test_helper_both_unset_is_unset():
@@ -82,9 +84,9 @@ def test_config_new_name_wins(monkeypatch):
     assert _app().config["IPS_BASE_URL"] == NEW
 
 
-def test_config_old_name_still_works(monkeypatch):
+def test_config_old_name_is_never_read(monkeypatch):
     monkeypatch.setenv("IPS_BASE_URL", OLD)
-    assert _app().config["IPS_BASE_URL"] == OLD
+    assert _app().config["IPS_BASE_URL"] == ""
 
 
 def test_config_both_unset_is_empty_and_not_askable():
@@ -104,11 +106,11 @@ def test_resolver_fallback_new_name_wins(monkeypatch):
         assert ips_mod.resolve_base_url() == NEW
 
 
-def test_resolver_fallback_old_name_still_works(monkeypatch):
+def test_resolver_fallback_never_reads_the_old_name(monkeypatch):
     app = _app(IPS_BASE_URL="")
     monkeypatch.setenv("IPS_BASE_URL", OLD)
     with app.app_context():
-        assert ips_mod.resolve_base_url() == OLD
+        assert ips_mod.resolve_base_url() == ""
 
 
 def test_resolver_both_unset_is_empty():

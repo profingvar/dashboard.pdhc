@@ -33,7 +33,7 @@ def _no_ambient_ips_url(monkeypatch):
     """Resolution is config-then-environment (#827), so an exported
     `IPS_BASE_URL` would make every "unconfigured" case below assert the
     opposite of what it reads."""
-    monkeypatch.delenv("IPS_BASE_URL", raising=False)
+    monkeypatch.delenv("EPS_BASE_URL", raising=False)
     monkeypatch.delenv("EPS_BASE_URL", raising=False)  # #1019: read first
 
 

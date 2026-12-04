@@ -170,20 +170,19 @@ def test_a_key_held_in_a_MODULE_CONSTANT_is_still_collected():
 def test_a_key_named_only_in_PROSE_is_not_counted():
     """The §7 control.
 
-    `.env.example` names IPS_BASE_URL inside a comment explaining the gap.
-    An unanchored sweep would read that comment as an offer — the guard
-    passing on its own documentation.
+    `.env.example` names the old IPS_* names inside a comment (#1028: they
+    are no longer read). An unanchored sweep would read that comment as an
+    offer — the guard passing on its own documentation.
     """
     text = (REPO / ".env.example").read_text()
-    assert "# IPS_BASE_URL was loaded" in text or "IPS_BASE_URL was loaded" in text, (
+    assert "the old IPS_* names are NO LONGER READ" in text, (
         "the prose this control is aimed at is gone; re-point it"
     )
     offered = keys_offered_by_env_example()
-    # it IS offered, on its own line — so prove the parser is line-anchored by
-    # feeding it prose alone
     only_prose = "# PLAN_BASE_URL is mentioned here and nowhere set\n"
     assert not re.findall(r"^([A-Z][A-Z0-9_]*_BASE_URL)=", only_prose, re.M)
-    assert "IPS_BASE_URL" in offered
+    # the config KEY keeps its old name (RENAMED_ENV), filled from EPS_BASE_URL
+    assert "EPS_BASE_URL" in offered and "IPS_BASE_URL" in offered
 
 
 def test_the_renamed_key_is_offered_under_its_NEW_name_only():

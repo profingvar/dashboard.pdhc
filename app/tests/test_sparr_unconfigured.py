@@ -60,7 +60,7 @@ def _no_ambient_ips_url(monkeypatch):
     below silently assert the opposite of what it reads. The tests that DO
     want it in the environment set it themselves.
     """
-    monkeypatch.delenv("IPS_BASE_URL", raising=False)
+    monkeypatch.delenv("EPS_BASE_URL", raising=False)
     monkeypatch.delenv("EPS_BASE_URL", raising=False)  # #1019: read first
 
 
@@ -118,7 +118,7 @@ class TestItIsAskableTheWayProductionActuallySetsIt:
     """
 
     def test_an_ENVIRONMENT_only_url_makes_it_askable(self, monkeypatch):
-        monkeypatch.setenv("IPS_BASE_URL", "https://ips.pdhc.se")
+        monkeypatch.setenv("EPS_BASE_URL", "https://ips.pdhc.se")
         with _app().app_context():
             assert ips_mod.is_configured() is True
 
@@ -126,21 +126,21 @@ class TestItIsAskableTheWayProductionActuallySetsIt:
             self, monkeypatch):
         # The narrower claim, so a future reader can see which half broke:
         # config is the single place the rest of the app may look.
-        monkeypatch.setenv("IPS_BASE_URL", "https://ips.pdhc.se")
+        monkeypatch.setenv("EPS_BASE_URL", "https://ips.pdhc.se")
         assert _app().config["IPS_BASE_URL"] == "https://ips.pdhc.se"
 
     def test_the_CLIENT_and_the_QUESTION_resolve_to_the_SAME_url(
             self, monkeypatch):
         # Two resolution paths for one deployment fact was the defect, not
         # the missing config key. They must not be able to disagree again.
-        monkeypatch.setenv("IPS_BASE_URL", "https://ips.pdhc.se")
+        monkeypatch.setenv("EPS_BASE_URL", "https://ips.pdhc.se")
         with _app().app_context():
             assert ips_mod.is_configured() is True
             assert ips_mod._default_client().base_url == "https://ips.pdhc.se"
 
     def test_an_environment_url_also_reaches_a_lookup(self, monkeypatch):
         # ...and the lookup therefore stops short-circuiting to [].
-        monkeypatch.setenv("IPS_BASE_URL", "https://ips.pdhc.se")
+        monkeypatch.setenv("EPS_BASE_URL", "https://ips.pdhc.se")
         with _app().app_context():
             c = ips_mod.IpsClient()
             assert c.base_url == "https://ips.pdhc.se"
@@ -149,7 +149,7 @@ class TestItIsAskableTheWayProductionActuallySetsIt:
             self, monkeypatch):
         # A test or `create_app(config=...)` must still be able to point it
         # somewhere else; config first, environment second.
-        monkeypatch.setenv("IPS_BASE_URL", "https://ips.pdhc.se")
+        monkeypatch.setenv("EPS_BASE_URL", "https://ips.pdhc.se")
         with _app(IPS_BASE_URL="https://ips.example").app_context():
             assert ips_mod.resolve_base_url() == "https://ips.example"
 

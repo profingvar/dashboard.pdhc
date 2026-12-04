@@ -1000,3 +1000,5 @@ NOT deployed (ips.pdhc's route is committed as e1d8ac5, also not deployed).
 - 2026-12-03 app/services/eps_roster.py (open_corrections), app/routes/picker.py, app/templates/select.html, app/tests/test_picker_roster_1050.py — Rättelse begärd in the patient list, SU only
 
 - 2026-12-03 REMOVED (operator: "Ta bort de tomma SU-delarna också"): correction-request SU parts — revert of fa91a6d + 44ff496: app/routes/picker.py, app/services/eps_roster.py, app/templates/select.html, app/templates/_patientkort.html (re-copied from eps), app/tests/test_picker_roster_1050.py, app/tests/test_patientkort_fragment.py
+
+- 2026-12-04 #1028 (phase 4 of #1015): eps_env reads EPS_* only - the IPS_* fallback is removed; tests flipped to "the old name is never read"; .env.example note
