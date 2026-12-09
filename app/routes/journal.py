@@ -287,6 +287,91 @@ def create_decision(patient_guid, post_id):
     return _done(patient_guid, ev, "Beslutet är registrerat (version 1, osignerat).")
 
 
+def _decision_form_page(patient_guid, preselect):
+    """#1090 (auto-vårdkontakt): the medical-decision form on its own page, the
+    mirror of _vardplan_form. The decider picks an ongoing vårdkontakt OR
+    creates a new one in the same step, so a decision is never blocked by a
+    missing encounter. The underlag options are built exactly as on the
+    patient page (vidimerade svar + visible journal posts)."""
+    from datetime import datetime
+    from app.journal import decision
+    actor = _actor()
+    if not decision.may_decide(actor):
+        return _refused(patient_guid, 403, "beslut_role", decision.MSG_WHO)
+    try:
+        encounters = service.ongoing_encounters(patient_guid, actor, include=preselect)
+        jview = service.load(patient_guid, actor)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    except service.cdr.NotConfigured as e:
+        return _refused(patient_guid, 503, "cdr_not_configured", e.message)
+    from app.vidimering import service as vidimering
+    try:
+        vview = vidimering.for_patient(patient_guid, actor)
+    except (service.JournalError, service.cdr.NotConfigured):
+        vview = None
+    options = service.underlag_options(patient_guid, actor, jview, vview)
+    ids = [e["id"] for e in encounters]
+    selected = preselect if preselect in ids else (ids[0] if ids else "ny")
+    g.audit_detail = {"encounter": preselect, "ongoing_encounters": len(encounters)}
+    return render_template("journal/decision_form.html", patient_guid=patient_guid,
+                           encounters=encounters, selected=selected, options=options,
+                           actor=actor, classes=service.ENCOUNTER_CLASS,
+                           now_local=service.local_input(datetime.now(service.TZ)))
+
+
+@bp.get("/journal/patient/<patient_guid>/beslut")
+@patient_route("journal_create_decision")
+def decision_form_any(patient_guid):
+    """The decision form on its own page (pågående eller ny vårdkontakt)."""
+    return _decision_form_page(patient_guid, _guid(request.args.get("vardkontakt") or ""))
+
+
+@bp.get("/journal/patient/<patient_guid>/vardkontakt/<post_id>/beslut-form")
+@patient_route("journal_create_decision")
+def decision_form(patient_guid, post_id):
+    """The decision form reached from one vårdkontakt: that one preselected."""
+    pid = _guid(post_id)
+    if pid is None:
+        return _refused(patient_guid, 404, "no_post", "Posten finns inte.")
+    return _decision_form_page(patient_guid, pid)
+
+
+@bp.post("/journal/patient/<patient_guid>/beslut")
+@patient_route("journal_create_decision", write=True)
+def create_decision_any(patient_guid):
+    """#1090: the form's `vardkontakt` is an ongoing encounter's id, or `ny` —
+    then the vårdkontakt is created in the same step and the decision made on
+    it (create_decision_with_encounter)."""
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
+    choice = (request.form.get("vardkontakt") or "").strip().lower()
+    if choice != "ny":
+        pid = _guid(choice)
+        if pid is None:
+            return _refused(patient_guid, 400, "form", "Välj en pågående vårdkontakt eller "
+                            "Ny vårdkontakt.")
+        try:
+            ev = service.create_decision(patient_guid, _actor(), g.access_blob, pid, request.form)
+        except service.JournalError as e:
+            return _refused(patient_guid, e.status, e.code, e.message)
+        return _done(patient_guid, ev, "Beslutet är registrerat (version 1, osignerat).")
+    try:
+        enc, ev = service.create_decision_with_encounter(patient_guid, _actor(),
+                                                         g.access_blob, request.form)
+    except service.EncounterCreatedDecisionFailed as e:
+        g.audit_detail = dict(getattr(g, "audit_detail", None) or {},
+                              encounter_created=e.encounter.target_id,
+                              encounter_event=e.encounter.guid, decision_refused=e.cause.code)
+        return _refused(patient_guid, e.status, e.code, e.message, partial=True)
+    except service.JournalError as e:
+        return _refused(patient_guid, e.status, e.code, e.message)
+    g.audit_detail = dict(getattr(g, "audit_detail", None) or {},
+                          encounter_created=enc.target_id, encounter_event=enc.guid)
+    return _done(patient_guid, ev, "Vårdkontakten och beslutet är registrerade "
+                 "(version 1, osignerade).")
+
+
 @bp.post("/journal/patient/<patient_guid>/beslut/<post_id>/bestall")
 @patient_route("journal_order_from_decision", write=True)
 def order_from_decision(patient_guid, post_id):

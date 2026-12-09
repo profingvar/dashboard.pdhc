@@ -34,3 +34,24 @@
 .journal-page table.worklist form { margin: 0; }
 .journal-page .access-line { font-size: .85rem; margin: 4px 2px 8px; }
 @media (max-width: 700px) { .journal-page table { display: block; overflow-x: auto; } }
+
+/* #1090: de-clutter the journal page (mall/CSS only) ---------------------- */
+.journal-page .table-wrap { overflow-x: auto; margin: 6px 0; }
+/* lighter tables: horizontal rules only, no heavy grid */
+.journal-page .versions td, .journal-page .versions th,
+.journal-page .events table td, .journal-page .events table th { border-left: 0; border-right: 0; }
+.journal-page details.events { margin: 6px 0; }
+.journal-page details.events > summary,
+.journal-page details.action > summary { cursor: pointer; color: var(--text-muted); }
+.journal-page .pid { font-size: .8em; opacity: .6; }
+.journal-page .ref:empty { display: none; }
+/* post type at a glance: a coloured left edge per kind */
+.journal-page .post-card { border-left: 4px solid var(--border); }
+.journal-page .post-card.kind-beslut { border-left-color: var(--primary); }
+.journal-page .post-card.kind-vardplan { border-left-color: #0a7d55; }
+.journal-page .post-card.kind-encounter { border-left-color: #7a5cc0; }
+.journal-page .post-card.kind-anteckning { border-left-color: var(--border); }
+.journal-page .post-card.voided { border-left-color: var(--j-bad); }
+.journal-page .post-card h3 .badge { vertical-align: middle; }
+/* the two entry buttons on their own row, a little breathing space */
+.journal-page .encounter { margin: 18px 0; }

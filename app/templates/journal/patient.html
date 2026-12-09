@@ -55,6 +55,9 @@
     {% for note in journal.orphan_notes %}{% set p = note %}{% include "journal/_journal_post.html" %}{% endfor %}
   {% endif %}
   {% if actor.writes %}
+  {% if trace.may_decide %}
+  <p><a class="button secondary" href="{{ url_for('journal.decision_form_any', patient_guid=patient_guid) }}">Nytt medicinskt beslut (på pågående eller ny vårdkontakt)</a></p>
+  {% endif %}
   <p><a class="button secondary" href="{{ url_for('journal.vardplan_form_any', patient_guid=patient_guid) }}">Ny vårdplansnotering (på pågående eller ny vårdkontakt)</a></p>
   <details class="action">
     <summary>Ny vårdkontakt</summary>
@@ -83,6 +86,7 @@
   {% elif vidimering %}
     {% for msg, n in vidimering.hidden.items() %}<p class="flag">{{ n }} svar visas inte: {{ msg }}</p>{% endfor %}
     {% if vidimering.tasks %}
+    <div class="table-wrap">
     <table>
       <thead><tr><th>Svar</th><th>Version</th><th>Gräns</th><th>Inkom</th><th>Status</th><th>Beställning och beslut</th></tr></thead>
       <tbody>
@@ -113,6 +117,7 @@
       {% endfor %}
       </tbody>
     </table>
+    </div>
     {% else %}
     <p class="muted">Inga svar att vidimera har registrerats för patienten.</p>
     {% endif %}

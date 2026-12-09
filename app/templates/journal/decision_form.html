@@ -1,0 +1,62 @@
+{% extends "journal/_layout.html" %}
+{% block jtitle %}Nytt medicinskt beslut{% endblock %}
+{% block jbody %}
+<h1>Nytt medicinskt beslut</h1>
+<p class="muted"><a href="{{ url_for('journal.patient_page', patient_guid=patient_guid) }}">Tillbaka till journalen</a></p>
+<section class="card journal">
+  <p class="muted">Ett medicinskt beslut skrivs på en vårdkontakt, sparas osignerat och signeras
+  med andra faktor. Det ska ha spårbart underlag: minst ett vidimerat svar, en journalpost eller
+  en diagnos. Beställningar görs sedan från det signerade beslutet.</p>
+  <form method="post" action="{{ url_for('journal.create_decision_any', patient_guid=patient_guid) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {# #1090: an ongoing vårdkontakt, or a new one created in the same step,
+       so a decision is never blocked by a missing encounter (as for vårdplan). #}
+    <fieldset class="encounter-choice">
+      <legend>Vårdkontakt</legend>
+      {% for e in encounters %}
+      <label class="block"><input type="radio" name="vardkontakt" value="{{ e.id }}" {% if e.id == selected %}checked{% endif %}>
+        {{ e.klass_sv }}{% if e.start %}, från {{ e.start|sv_time }}{% endif %}{% if e.reason %} – {{ e.reason }}{% endif %}
+        <span class="muted">({{ e.unit_name }}{% if not e.ongoing %}, avslutad{% endif %})</span></label>
+      {% endfor %}
+      <label class="block"><input type="radio" name="vardkontakt" value="ny" {% if selected == 'ny' %}checked{% endif %}>
+        Ny vårdkontakt (registreras i samma steg, osignerad)</label>
+      {% if not encounters %}<p class="muted">Patienten har ingen pågående vårdkontakt som du kan se.</p>{% endif %}
+      <div class="new-encounter">
+        <label>Typ <select name="klass">{% for c, t in classes.items() %}<option value="{{ c }}">{{ t }}</option>{% endfor %}</select></label>
+        <label>Start <input type="datetime-local" name="start" value="{{ now_local }}"></label>
+        <label>Slut <input type="datetime-local" name="end"></label>
+        <label class="block">Kontaktorsak <textarea name="reason_text" rows="2"></textarea></label>
+        <p class="muted">Fälten ovan används bara när Ny vårdkontakt är vald.</p>
+      </div>
+    </fieldset>
+
+    <label class="block">Rubrik eller frågeställning <input name="description" maxlength="500"></label>
+    <label class="block">Bedömning och beslut (krävs) <textarea name="summary" rows="5" required
+      autocapitalize="sentences" spellcheck="true"></textarea></label>
+    <label>Tidpunkt för beslutet <input type="datetime-local" name="effective"></label>
+
+    <fieldset>
+      <legend>Underlag: vidimerade svar</legend>
+      {% for o in options.results %}
+      <label class="block"><input type="checkbox" name="underlag" value="{{ o.ref }}">
+        {{ o.label }} <span class="muted">version {{ o.version }}{% if o.corrected %} (korrigerat svar){% endif %}, {{ o.vidimerad }}</span></label>
+      <label class="block indent">Fynd/tolkning av svaret (valfritt) <input name="fynd::{{ o.ref }}" maxlength="2000"></label>
+      {% else %}
+      <p class="muted">Inga vidimerade svar finns för patienten. Ett svar måste vidimeras innan det kan vara underlag.</p>
+      {% endfor %}
+    </fieldset>
+    <fieldset>
+      <legend>Underlag: andra journalposter</legend>
+      {% for o in options.posts %}
+      <label class="block"><input type="checkbox" name="underlag" value="{{ o.ref }}"> {{ o.label }}</label>
+      {% else %}<p class="muted">Inga andra journalposter.</p>{% endfor %}
+    </fieldset>
+
+    <label class="block">Diagnoser (ICD-11-koder, en per rad – kodas och registreras av icd11.pdhc)
+      <textarea name="problem_codes" rows="2" placeholder="5A11"></textarea></label>
+    <label class="block">Information till patienten <textarea name="information" rows="3"></textarea></label>
+    <label class="block">Patientens inställning <textarea name="installning" rows="2"></textarea></label>
+    <button>Spara beslut (osignerat)</button>
+  </form>
+</section>
+{% endblock %}

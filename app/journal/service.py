@@ -687,6 +687,50 @@ def create_vardplan_with_encounter(patient: str, actor: Actor, blob: dict,
     return enc, note
 
 
+class EncounterCreatedDecisionFailed(JournalError):
+    """#1090 (auto-vårdkontakt): the vårdkontakt was created in the same step
+    as a medical decision, and then the DECISION failed. Like
+    EncounterCreatedNoteFailed: the two are separate cdr1 writes with no
+    transaction across them, so the encounter is NOT rolled back — it stays as
+    an unsigned version 1 with its own journal_provenance row, and the person
+    is told so by name rather than left with an unexplained vårdkontakt."""
+
+    def __init__(self, encounter: JournalEvent, cause: JournalError):
+        self.encounter, self.cause = encounter, cause
+        super().__init__(cause.status, "beslut_failed_after_encounter", (
+            f"Vårdkontakten registrerades (id {encounter.target_id[:8]}, version 1, osignerad), "
+            f"men det medicinska beslutet sparades inte: {cause.message} Vårdkontakten finns kvar "
+            "i journalen; fatta beslutet på den, eller makulera den om den inte behövs."))
+
+
+def create_decision_with_encounter(patient: str, actor: Actor, blob: dict,
+                                   form) -> tuple[JournalEvent, JournalEvent]:
+    """#1090: a NEW vårdkontakt and a medical decision on it in one step, so a
+    decision is never blocked by a missing encounter — the mirror of
+    create_vardplan_with_encounter.
+
+    Everything refusable WITHOUT writing is checked first — decider role (D2),
+    second factor (D4), the decision form, the encounter's fields — so an
+    ordinary refusal leaves no encounter behind. Then the encounter is created
+    exactly as create_encounter does, then the decision on it. If the DECISION
+    fails after that, EncounterCreatedDecisionFailed names the encounter that
+    remains. Returns (encounter event, decision event)."""
+    _require_decider(actor)
+    _second_factor(blob, "skapad")
+    try:
+        decision.parse_form(form, parse_local=parse_local)   # a bad decision form, refused first
+    except decision.DecisionError as e:
+        raise _derr(e)
+    fields = _encounter_fields(form)
+    encounter_body(patient, actor, **fields)                 # class and times, refused by name
+    enc = create_encounter(patient, actor, blob, form)
+    try:
+        ev = create_decision(patient, actor, blob, enc.target_id, form)
+    except JournalError as e:
+        raise EncounterCreatedDecisionFailed(enc, e)
+    return enc, ev
+
+
 def ongoing_encounters(patient: str, actor: Actor, include: Optional[str] = None) -> list[dict]:
     """C1: the vårdkontakter offered for a care-plan note: those still going
     on (in-progress, not voided), as shown on the journal page — so spärr per

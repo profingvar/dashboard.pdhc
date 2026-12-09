@@ -1,14 +1,16 @@
 {# One post (vårdkontakt or anteckning): every version, every event, actions. #}
-<article class="post-card{% if p.voided %} voided{% endif %}" id="post-{{ p.id }}">
+<article class="post-card kind-{% if p.kind %}{{ p.kind }}{% elif p.type == 'Encounter' %}encounter{% else %}anteckning{% endif %}{% if p.voided %} voided{% endif %}" id="post-{{ p.id }}">
   <h3>{{ p.type_sv }}
     {% if p.current %}<span class="badge">version {{ p.current.version }}</span>{% endif %}
     {% if p.voided %}<span class="badge bad">{{ 'makulerad' if p.voided.activity == 'makulerad' else 'felregistrerad' }}</span>{% endif %}
   </h3>
-  <p class="muted">Skriven vid {{ p.unit_name }} · id <code>{{ p.id }}</code>{% if p.addresses %} · kopia till {{ p.addresses|join(', ') }}{% endif %}</p>
+  <p class="muted">Skriven vid {{ p.unit_name }}{% if p.addresses %} · kopia till {{ p.addresses|join(', ') }}{% endif %}
+    <span class="pid" title="id {{ p.id }}">· id {{ p.id[:8] }}…</span></p>
   {% if p.missing_in_cdr %}
   <p class="refusal">Posten finns i journalens händelser men inte i journaldatabasen cdr1.</p>
   {% endif %}
 
+  <div class="table-wrap">
   <table class="versions">
     <thead><tr><th>Version</th><th>Innehåll</th><th>Status</th><th>Signering</th></tr></thead>
     <tbody>
@@ -27,7 +29,7 @@
                   {% if tk.task.status == 'completed' and tk.event %}<span class="muted">vidimerad av {{ tk.event.agent_display or tk.event.agent_user_guid }}</span>{% endif %}
                   {% if tk.task.service_request_guid %}<span class="muted">· beställning <code title="{{ tk.task.service_request_guid }}">ServiceRequest/{{ tk.task.service_request_guid[:8] }}</code></span>{% endif %}
                 {% else %}{{ u.display or u.ref }}{% endif %}
-                <code class="muted">{{ u.ref }}</code>
+                <span class="ref muted" title="{{ u.ref }}"></span>
                 {% if u.finding %}<br><span>Fynd: {{ u.finding }}</span>{% endif %}</li>
             {% endfor %}</ul></div>{% endif %}
           {% if d.problems %}<div><em>Diagnoser</em><ul>
@@ -48,9 +50,11 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 
-  <details class="events" open>
+  <details class="events">
     <summary>Händelser ({{ p.events|length }})</summary>
+    <div class="table-wrap">
     <table>
       <thead><tr><th>Registrerad</th><th>Händelse</th><th>Version</th><th>Vem</th><th>Roll</th><th>Skäl</th><th>Andra faktor</th></tr></thead>
       <tbody>
@@ -62,6 +66,7 @@
       {% endfor %}
       </tbody>
     </table>
+    </div>
   </details>
 
   {% if p.kind == 'beslut' %}

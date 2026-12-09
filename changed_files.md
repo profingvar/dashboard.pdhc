@@ -1002,3 +1002,12 @@ NOT deployed (ips.pdhc's route is committed as e1d8ac5, also not deployed).
 - 2026-12-03 REMOVED (operator: "Ta bort de tomma SU-delarna också"): correction-request SU parts — revert of fa91a6d + 44ff496: app/routes/picker.py, app/services/eps_roster.py, app/templates/select.html, app/templates/_patientkort.html (re-copied from eps), app/tests/test_picker_roster_1050.py, app/tests/test_patientkort_fragment.py
 
 - 2026-12-04 #1028 (phase 4 of #1015): eps_env reads EPS_* only - the IPS_* fallback is removed; tests flipped to "the old name is never read"; .env.example note
+
+# #1090 (2026-12-09): journal auto-vårdkontakt för beslut + journalsidans uppstädning
+app/journal/service.py                         # EncounterCreatedDecisionFailed + create_decision_with_encounter
+app/routes/journal.py                          # _decision_form_page + GET/POST /beslut (create_decision_any), beslut-form
+app/templates/journal/decision_form.html       # NY: fristående beslutsformulär (pågående/ny vårdkontakt)
+app/templates/journal/patient.html             # länk till nytt beslut; table-wrap runt vidimeringstabell
+app/templates/journal/_journal_post.html       # korttyps-klass, dold rå id, Händelser hopfälld, table-wrap
+app/static/css/journal.css                     # table-wrap, lättare tabeller, korttyps-färg, hopfällning
+app/tests/test_journal_decision_autoencounter_1090.py  # NY: 7 tester

@@ -1193,3 +1193,23 @@ Operator decision 2026-12-02 (plans/dashboard_entry, step 2). Local only, not de
 - Tests `app/tests/test_eps_review_bulk_1072.py` (19). Suite 1642 -> 1661 passed, 13 skipped.
 - Controls: `checked` added -> unticked test fails; CSRF check off -> 2 fail; refusal branch off -> 2 fail; client drops `refused` -> 2 fail; client sends only the first guid -> 1 fail; GUID label fallback restored -> label-less task test fails; checkbox for undecidable items -> 1 fail. The access gate is the request loader's path gate (`/eps-granskning/`), asserted by the outside-the-gate test but not mutated.
 - Needs cdr1 with approve-batch (cdr #1072) deployed first. Against an older cdr1 the route's HTML 404 is `ReviewApiMissing` -> a 502 page "CDR saknar gruppgodkännande … inget har registrerats" (test `test_an_older_cdr_without_the_route_is_named`).
+
+## #1090 (2026-12-09) — journal: auto-vårdkontakt för beslut + journalsidans uppstädning
+DEPLOYED to dashboard (kirurgisk: filer in i current/ + rebuild med cachat/pinnat dep-lager,
+image-tag `dashboard_pdhc-app:pre1090` som rollback). Verifierat: healthz 200, nya routes
+`GET/POST /journal/patient/<guid>/beslut` registrerade, sibling-smoke 15/15, create_app importerar rent.
+
+- Logik: `service.create_decision_with_encounter` + `EncounterCreatedDecisionFailed`; routes
+  `decision_form_any` (GET), `create_decision_any` (POST), `decision_form` (GET per vårdkontakt);
+  ny mall `decision_form.html`. Beslut kan nu skapas på pågående ELLER ny vårdkontakt i ett steg,
+  speglat på vårdplansflödet. Sköterska nekas (oförändrat). 7 nya tester (föll mot ogjord kod);
+  hela sviten 1676 passed.
+- Uppstädning (mall/CSS): Händelsetabellen hopfälld som default, råa post-id dolda, korttyper
+  färgmarkerade (kind-*), tabeller i .table-wrap (mobil), lättare tabellinjer.
+- patient.html: PROD-divergens bevarad (operatörens val, alt. 1). Serverns patient.html saknar
+  #1065/#1066-länkarna (vårdplanslänkar, Dokument-meny) — den rullades tillbaka på servern.
+  Jag la bara till #1090 (beslutslänk + table-wrap) ovanpå serverns version. GIT-trädet har kvar
+  #1065/#1066-länkarna, så git och prod skiljer sig på patient.html (pre-existing drift, ej min).
+- DEP-DRIFT vid rebuild: 4 transitiva opinnade deps bumpades (certifi 2026.10.23→2026.11.20,
+  charset-normalizer 3.5.2→3.5.3, idna 3.20→3.21, packaging 26.3→26.4). Ofarliga patch/minor;
+  app frisk. requirements.txt pinnar bara direkta deps (#785); överväg att pinna dessa fyra.
