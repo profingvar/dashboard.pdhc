@@ -107,6 +107,10 @@ def body(note: dict, plan: dict) -> dict:
     out["description"] = DESCRIPTION
     out["supportingInfo"] = [{"identifier": {"system": CAREPLAN_SYSTEM, "value": plan["guid"]},
                               "display": f"{plan['title']} (aktiv vårdplan)"}]
+    # #1093: also bind via basedOn so cdr stores care_plan_guid (one spine).
+    out["basedOn"] = [b for b in (out.get("basedOn") or [])
+                      if "CarePlan/" not in ((b or {}).get("reference") or "")]
+    out["basedOn"].append({"reference": f"CarePlan/{plan['guid']}"})
     return out
 
 

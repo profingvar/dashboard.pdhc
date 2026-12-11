@@ -30,6 +30,20 @@
       </div>
     </fieldset>
 
+    {# #1093: bind the decision (and its vårdkontakt) to a vårdplan. #}
+    <fieldset class="care-plan-choice">
+      <legend>Vårdplan</legend>
+      {% if plans.error %}<p class="flag">{{ plans.error }}</p>{% endif %}
+      <label>Knyt till vårdplan
+        <select name="care_plan_guid">
+          <option value="">Ingen vårdplan (akut/övrigt)</option>
+          {% for cp in plans.plans %}
+          <option value="{{ cp.guid }}"{% if plans.plans|length == 1 %} selected{% endif %}>{{ cp.title }}{% if cp.period_start %} (från {{ cp.period_start|sv_time }}){% endif %}</option>
+          {% endfor %}
+        </select></label>
+      <p class="muted">En öppen plan blir förvald; beslutet och vårdkontakten binds till den. Välj "Ingen" för akut/övrigt.</p>
+    </fieldset>
+
     <label class="block">Rubrik eller frågeställning <input name="description" maxlength="500"></label>
     <label class="block">Bedömning och beslut (krävs) <textarea name="summary" rows="5" required
       autocapitalize="sentences" spellcheck="true"></textarea></label>

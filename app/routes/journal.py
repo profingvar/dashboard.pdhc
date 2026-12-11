@@ -313,10 +313,13 @@ def _decision_form_page(patient_guid, preselect):
     options = service.underlag_options(patient_guid, actor, jview, vview)
     ids = [e["id"] for e in encounters]
     selected = preselect if preselect in ids else (ids[0] if ids else "ny")
-    g.audit_detail = {"encounter": preselect, "ongoing_encounters": len(encounters)}
+    from app.journal import vardplan
+    plans = vardplan.active_care_plans(patient_guid)   # #1093: bind the decision to a vårdplan
+    g.audit_detail = {"encounter": preselect, "ongoing_encounters": len(encounters),
+                      "care_plans": "error" if plans.error else len(plans.plans)}
     return render_template("journal/decision_form.html", patient_guid=patient_guid,
                            encounters=encounters, selected=selected, options=options,
-                           actor=actor, classes=service.ENCOUNTER_CLASS,
+                           plans=plans, actor=actor, classes=service.ENCOUNTER_CLASS,
                            now_local=service.local_input(datetime.now(service.TZ)))
 
 

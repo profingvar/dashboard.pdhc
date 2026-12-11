@@ -1015,3 +1015,10 @@ app/tests/test_journal_decision_autoencounter_1090.py  # NY: 7 tester
 # #1092 (2026-12-11): kompakt, kontext-först journalpost
 app/templates/journal/_journal_post.html       # aktuell version som text + makro, historik/händelser hopfällda, kontext-rad, spårbarhet i hover
 app/static/css/journal.css                      # post-head/status/meta/chip/historik-CSS
+
+# #1093 inkrement 1b (2026-12-11): dashboard skickar basedOn CarePlan + planval
+app/journal/service.py                          # _with_care_plan/_validate_care_plan; encounter_body+_encounter_fields care_plan_guid; create_decision ärver
+app/journal/vardplan.py                         # vårdplansnoteringen binder via basedOn
+app/routes/journal.py                           # _decision_form_page hämtar aktiva planer
+app/templates/journal/decision_form.html        # planväljare (auto vid en, "Ingen vårdplan")
+app/tests/test_journal_decision_autoencounter_1090.py  # +3 test (bind/unbound/okänd plan)

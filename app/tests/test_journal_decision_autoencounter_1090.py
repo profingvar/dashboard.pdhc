@@ -89,7 +89,8 @@ def test_a_sjukskoterska_is_refused_and_nothing_is_written(client, as_user, dwor
     assert dworld.cdr.writes() == [] and JournalEvent.query.count() == 0
 
 
-def test_the_form_offers_ongoing_encounters_and_a_new_one(client, as_user, dworld):
+def test_the_form_offers_ongoing_encounters_and_a_new_one(client, as_user, dworld, monkeypatch):
+    _one_plan(monkeypatch)                                     # stub request.pdhc careplans
     as_user(doctor())
     assert new_encounter(client, end="").status_code == 303    # ongoing
     ongoing = last_target("skapad").target_id
@@ -100,7 +101,55 @@ def test_the_form_offers_ongoing_encounters_and_a_new_one(client, as_user, dworl
     assert f"/journal/patient/{PATIENT}/beslut\"" in page       # reachable from the journal
 
 
-def test_with_no_ongoing_encounter_new_is_preselected(client, as_user, dworld):
+def test_with_no_ongoing_encounter_new_is_preselected(client, as_user, dworld, monkeypatch):
+    _one_plan(monkeypatch)                                     # stub request.pdhc careplans
     as_user(doctor())
     html = flat(client.get(f"/journal/patient/{PATIENT}/beslut"))
     assert 'value="ny" checked' in html
+
+
+# --- #1093: bind the decision and its vårdkontakt to a vårdplan ----------
+
+CP_1093 = "c1a90000-0000-4000-8000-00000000d1ab"
+
+
+def _one_plan(monkeypatch, guid=CP_1093):
+    from app.journal import service, vardplan
+    monkeypatch.setattr(service.vardplan, "active_care_plans",
+                        lambda p: vardplan.Plans(plans=[{"guid": guid, "title": "Diabetesplan",
+                                                         "period_start": None}]))
+
+
+def test_1093_decision_and_its_new_encounter_bind_to_the_care_plan(client, as_user, dworld, monkeypatch):
+    _one_plan(monkeypatch)
+    task()
+    as_user(doctor())
+    r = post_decision_new(client, care_plan_guid=CP_1093)
+    assert r.status_code == 303, flat(r)
+    (enc_post,) = cdr_posts(dworld, "Encounter")
+    assert enc_post[3].get("basedOn") == [{"reference": f"CarePlan/{CP_1093}"}]
+    (dec_id,) = decisions_in_cdr(dworld)
+    body = dworld.cdr.store[("ClinicalImpression", dec_id)][0]
+    assert {"reference": f"CarePlan/{CP_1093}"} in (body.get("basedOn") or [])
+
+
+def test_1093_no_plan_leaves_the_decision_unbound(client, as_user, dworld, monkeypatch):
+    _one_plan(monkeypatch)
+    task()
+    as_user(doctor())
+    r = post_decision_new(client)                      # no care_plan_guid
+    assert r.status_code == 303, flat(r)
+    (dec_id,) = decisions_in_cdr(dworld)
+    body = dworld.cdr.store[("ClinicalImpression", dec_id)][0]
+    assert not [b for b in (body.get("basedOn") or []) if "CarePlan/" in b.get("reference", "")]
+
+
+def test_1093_an_unknown_care_plan_is_refused(client, as_user, dworld, monkeypatch):
+    from app.journal import service, vardplan
+    monkeypatch.setattr(service.vardplan, "active_care_plans",
+                        lambda p: vardplan.Plans(plans=[]))        # no active plans
+    task()
+    as_user(doctor())
+    r = post_decision_new(client, care_plan_guid="deadbeef-0000-4000-8000-00000000dead")
+    assert r.status_code == 400
+    assert dworld.cdr.writes() == []

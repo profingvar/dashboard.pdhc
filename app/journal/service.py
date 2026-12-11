@@ -147,8 +147,32 @@ def local_input(value) -> str:
 
 # ---------------------------------------------------------------- FHIR bodies
 
+def _with_care_plan(body: dict, care_plan_guid: Optional[str]) -> dict:
+    """#1093: bind a resource to the patient's vårdplan via basedOn (cdr reads
+    care_plan_guid from basedOn: CarePlan/<guid>). No-op when unbound."""
+    if care_plan_guid:
+        keep = [b for b in (body.get("basedOn") or [])
+                if "CarePlan/" not in ((b or {}).get("reference") or "")]
+        body["basedOn"] = keep + [{"reference": f"CarePlan/{care_plan_guid}"}]
+    return body
+
+
+def _validate_care_plan(patient: str, care_plan_guid: Optional[str]) -> None:
+    """#1093: a chosen vårdplan must be one of the patient's ACTIVE CarePlans
+    in request.pdhc. None (Ingen vårdplan) is always allowed."""
+    if not care_plan_guid:
+        return
+    plans = vardplan.active_care_plans(patient)
+    if plans.error:
+        raise JournalError(503, "request_unavailable", plans.error)
+    if care_plan_guid not in {p["guid"] for p in plans.plans}:
+        raise JournalError(400, "care_plan", "Välj en aktiv vårdplan för patienten, "
+                           "eller Ingen vårdplan.")
+
+
 def encounter_body(patient: str, actor: Actor, *, klass: str, start: str,
-                   end: Optional[str], reason_text: str) -> dict:
+                   end: Optional[str], reason_text: str,
+                   care_plan_guid: Optional[str] = None) -> dict:
     if klass not in ENCOUNTER_CLASS:
         raise JournalError(400, "form", "Välj typ av vårdkontakt.")
     if end and end < start:
@@ -171,7 +195,7 @@ def encounter_body(patient: str, actor: Actor, *, klass: str, start: str,
     }
     if reason_text:
         body["reason"] = [{"value": [{"concept": {"text": reason_text}}]}]
-    return body
+    return _with_care_plan(body, care_plan_guid)
 
 
 def note_body(patient: str, actor: Actor, *, encounter: str, text: str,
@@ -538,13 +562,16 @@ def _encounter_fields(form) -> dict:
     return {"klass": (form.get("klass") or "").strip(),
             "start": parse_local(form.get("start"), required=True, label="starttid"),
             "end": parse_local(form.get("end"), required=False, label="sluttid"),
-            "reason_text": _text_of(form, "reason_text", required=False, label="kontaktorsak")}
+            "reason_text": _text_of(form, "reason_text", required=False, label="kontaktorsak"),
+            # #1093: a chosen vårdplan binds the vårdkontakt (empty = Ingen vårdplan).
+            "care_plan_guid": (form.get("care_plan_guid") or "").strip().lower() or None}
 
 
 def create_encounter(patient: str, actor: Actor, blob: dict, form) -> JournalEvent:
     _require_writer(actor)
     sf = _second_factor(blob, "skapad")
     fields = _encounter_fields(form)
+    _validate_care_plan(patient, fields["care_plan_guid"])
     acc = _access(patient, actor, actor.unit_guid, actor.care_org)
     if not acc.allowed:
         raise JournalError(403, "care_access", acc.message)
@@ -945,6 +972,10 @@ def create_decision(patient: str, actor: Actor, blob: dict, encounter_id: str,
         raise _derr(e)
     resource = decision.body(patient, actor, ci_id=ci_id, encounter=encounter_id, f=f,
                              labels=labels, conditions=conditions)
+    # #1093: the decision is bound to the same vårdplan as its vårdkontakt.
+    care_plan = (form.get("care_plan_guid") or "").strip().lower() or None
+    _validate_care_plan(patient, care_plan)
+    _with_care_plan(resource, care_plan)
     try:
         w = _cdr_write(cdr.create, "ClinicalImpression", resource, actor=actor,
                        patient_unit=unit)

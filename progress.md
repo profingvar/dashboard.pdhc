@@ -1220,3 +1220,11 @@ Posten leder nu med typ · version · status · signering; aktuell version visas
 hela versionshistoriken bakom "Alla N versioner" (bara vid >1 version), rätta/makulera under "Mer".
 #1057-spårbarheten (Observation/ServiceRequest-refs, "grundad på beslutets version") bevarad i hover/title
 — test_the_chain... + hela sviten (1676) gröna. EJ committad än (väntar på "push").
+
+## #1093 inkrement 1b (2026-12-11) — dashboard binder vårdkontakt/beslut till vårdplan
+DEPLOYED dashboard (rebuild, DEPS IDENTICAL; pre1093dash rollback; healthz 200, smoke 15/15).
+encounter_body/_encounter_fields bär care_plan_guid -> basedOn: CarePlan/<guid>; create_encounter validerar
+mot aktiva planer; create_decision ärver (basedOn på beslutet); vårdplansnoteringen binder sin vårdkontakt+notering.
+Beslutsformuläret har planväljare (auto vid en öppen plan, "Ingen vårdplan (akut/övrigt)"). Full svit 1679 gröna.
+KVAR i epic: plain "Ny vårdkontakt"-formuläret saknar ännu planväljare (kräver planhämtning på journalsidan);
+beställningens plan-länk; sen inkrement 2 (plan-centrerad tidslinje) + 3 (UX-led).
