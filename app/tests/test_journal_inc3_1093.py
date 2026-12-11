@@ -94,3 +94,45 @@ def test_signing_a_vardkontakt_clears_osignerat_and_turns_the_pill_green(
     assert "pill pill-ok" in html                       # the signerad pill
     assert "pill pill-warn" not in html                 # nothing unsigned left
     assert "Inget att åtgärda" in html                  # osignerat count is zero now
+
+
+# --- #1093 1-rest: plan picker on "Ny vårdkontakt" + the order's plan-länk ----
+
+def test_ny_vardkontakt_form_has_a_plan_picker(client, as_user, world, monkeypatch):
+    from app.journal import vardplan
+    monkeypatch.setattr(vardplan, "active_care_plans",
+                        lambda p: vardplan.Plans(plans=[
+                            {"guid": "c1a90000-0000-4000-8000-00000000d1ab",
+                             "title": "Diabetesplan", "period_start": None}]))
+    as_user(doctor())
+    html = page(client)
+    assert 'name="care_plan_guid"' in html      # the plain Ny vårdkontakt form offers the plan
+    assert "Diabetesplan" in html               # the patient's active plan is an option
+
+
+def test_orders_citing_decisions_carries_the_care_plan_guid(monkeypatch):
+    from app.journal import decision
+
+    class _Resp:
+        status_code = 200
+        def __init__(self, body): self._b = body
+        def json(self): return self._b
+
+    CP = "C1A90000-0000-4000-8000-00000000D1AB"           # upper-case from request
+    CI = "28a29239-6424-48e7-a123-9d9e863670b8"
+    body = {"items": [
+        {"guid": "o1", "status": "active", "care_plan_guid": CP,
+         "supporting_info": [f"ClinicalImpression/{CI}/_history/2"]},
+        {"guid": "o2", "status": "draft", "care_plan_guid": None,
+         "supporting_info": [f"ClinicalImpression/{CI}/_history/1"]},
+    ]}
+    monkeypatch.setattr(decision, "_base", lambda cfg: "https://req.test")
+    monkeypatch.setattr(decision, "_request_headers", lambda: {})
+    monkeypatch.setattr(decision.requests, "get",
+                        lambda url, headers=None, params=None, timeout=None, allow_redirects=True: _Resp(body))
+    out = decision.orders_citing_decisions(CI)
+    orders = out.by_decision[CI]
+    bound = next(o for o in orders if o["guid"] == "o1")
+    unbound = next(o for o in orders if o["guid"] == "o2")
+    assert bound["care_plan_guid"] == CP.lower()           # lower-cased, matches plan_titles keys
+    assert unbound["care_plan_guid"] is None               # None when request binds nothing

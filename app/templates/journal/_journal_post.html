@@ -90,7 +90,7 @@
     {% set os = trace.orders.get(p.id, []) %}
     {% if trace.orders_error %}<p class="flag">{{ trace.orders_error }}</p>{% endif %}
     {% if os %}<ul>{% for o in os %}
-      <li>{{ o.title or 'Beställning' }} <span class="muted" title="ServiceRequest/{{ o.guid }}">· status {{ o.status }}{% if o.decision_version %}, grundad på beslutets version {{ o.decision_version }}{% endif %}{% if o.requester %}, beställd av {{ o.requester }}{% endif %}</span></li>
+      <li>{{ o.title or 'Beställning' }} <span class="muted" title="ServiceRequest/{{ o.guid }}">· status {{ o.status }}{% if o.decision_version %}, grundad på beslutets version {{ o.decision_version }}{% endif %}{% if o.requester %}, beställd av {{ o.requester }}{% endif %}</span>{% if o.care_plan_guid %}{% set ocp = plan_titles.get(o.care_plan_guid) %} <span class="chip" title="CarePlan {{ o.care_plan_guid[:8] }} (request.pdhc)">Vårdplan: {{ ocp.title if ocp else 'okänd plan' }}</span>{% endif %}</li>
     {% endfor %}</ul>{% elif not trace.orders_error %}<p class="muted">Inga beställningar.</p>{% endif %}
     {% if trace.may_decide and p.current and not p.voided %}
       {% if p.signed_current %}

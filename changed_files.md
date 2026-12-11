@@ -1038,3 +1038,9 @@ app/templates/journal/_journal_post.html        # typ-prick + status-pill (signe
 app/templates/journal/patient.html              # patient-topp + Att göra-rad + filter-flikar + ledande tomtillstånd + filter-JS
 app/static/css/journal.css                      # patient-top, todo, jfilter, pills, kind-dot, empty-state
 app/tests/test_journal_inc3_1093.py             # todo_counts + render (band/pill/osignerat)
+
+# #1093 1-rest (planväljare + beställningens plan-länk) 2026-12-11
+app/templates/journal/patient.html              # planväljare i plain "Ny vårdkontakt"
+app/journal/decision.py                         # orders_citing_decisions bär care_plan_guid
+app/templates/journal/_journal_post.html        # order visar "Vårdplan: <titel>"-chip
+app/tests/test_journal_inc3_1093.py             # +planväljare- och order-plan-test

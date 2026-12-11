@@ -436,6 +436,11 @@ def orders_citing_decisions(patient: str) -> Orders:
                               or sr.get("plan_definition_title") or ""),
                     "created_at": sr.get("created_at"),
                     "decision_version": int(m.group(2)) if m.group(2) else None,
+                    # #1093: the vårdplan the order is bound to (request binds every
+                    # ServiceRequest to a CarePlan). None when request does not
+                    # expose it yet — the template then shows no plan-länk.
+                    "care_plan_guid": (str(sr.get("care_plan_guid")).strip().lower()
+                                       if sr.get("care_plan_guid") else None),
                     "requester": sr.get("requester_user_name") or ""})
     return out
 

@@ -1251,3 +1251,13 @@ Rebuild, DEPS IDENTICAL (28 pkgs), healthz 200, markup live, sibling-smoke 15/15
 grannar (eps/request/cdr) 200. Rollback: tarball pre1093inc3_*.tgz.
 KVAR i EPIC #1093: plain "Ny vårdkontakt"-planväljare + beställningens plan-länk;
 samt Problem 2 (vårdgivar-affiliering → alla enheter, egen ticket).
+
+## #1093 1-rest — 2026-12-11
+Planväljare i plain "Ny vårdkontakt" (backend _encounter_fields läste redan care_plan_guid).
+Beställningens plan-länk: request.pdhc ServiceRequest.to_dict() exponerar nu care_plan_guid
+(additivt); dashboard orders_citing_decisions bär det igenom; journalen visar "Vårdplan: <titel>"
+på varje beställning (plan_titles-uppslag, tolererar okänd/saknad). Svit 1687 grön.
+DEPLOY: request rebuild (app+worker), fält live, health 200, smoke 8/8 — DEPS bumpade 5
+godartade transitiver (certifi/charset-normalizer/idna/packaging/coverage), som #1090.
+dashboard rebuild, prod-variant korskontrollerad, DEPS IDENTICAL, healthz 200, smoke 15/15.
+Rollback: request-app:pre1093 + fil-backup; dashboard pre1093rest tarball/tagg.

@@ -100,6 +100,10 @@
     <form method="post" action="{{ url_for('journal.create_encounter', patient_guid=patient_guid) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Typ <select name="klass">{% for c, t in classes.items() %}<option value="{{ c }}">{{ t }}</option>{% endfor %}</select></label>
+      <label>Vårdplan <select name="care_plan_guid">
+        <option value="">Ingen vårdplan (akut/övrigt)</option>
+        {% for cp in plans.plans %}<option value="{{ cp.guid }}"{% if plans.plans|length == 1 %} selected{% endif %}>{{ cp.title }}</option>{% endfor %}
+      </select></label>
       <label>Start <input type="datetime-local" name="start" required></label>
       <label>Slut <input type="datetime-local" name="end"></label>
       <label class="block">Kontaktorsak <textarea name="reason_text" rows="2"></textarea></label>
