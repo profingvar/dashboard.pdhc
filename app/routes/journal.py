@@ -102,12 +102,14 @@ def patient_page(patient_guid):
     except Exception:                       # the timeline must render even if request.pdhc is down
         pass
     plan_titles = {p["guid"]: p for p in plans.plans}
+    # #1093 inkrement 3: the "Att göra"-raden, from data already loaded.
+    todo = service.todo_counts(jview, vview, trace.get("orders"))
     return render_template("journal/patient.html", patient_guid=patient_guid,
                            record_url=record_url,
                            address_roles=_address_roles() if actor.writes else [],
                            decision=g.access_decision, journal=jview, journal_error=jerror,
                            actor=actor, classes=service.ENCOUNTER_CLASS, plans=plans,
-                           plan_titles=plan_titles,
+                           plan_titles=plan_titles, todo=todo,
                            vidimering=vview, vidimering_error=verror, trace=trace)
 
 

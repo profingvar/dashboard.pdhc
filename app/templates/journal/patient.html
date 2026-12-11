@@ -2,6 +2,23 @@
 {% block jtitle %}Journal{% endblock %}
 {% block jbody %}
 <h1>Journal</h1>
+<header class="patient-top">
+  <div class="pt-ctx">
+    <span class="pt-role">{% if decision.code == 'su_admin' %}Systemadministratör{% else %}{{ decision.role|capitalize }}{% if actor.unit_name %} · {{ actor.unit_name }}{% endif %}{% endif %}</span>
+    <code class="pt-guid" title="patientens plattforms-id: {{ patient_guid }}">{{ patient_guid[:8] }}…</code>
+  </div>
+  {% if not journal_error %}
+  <div class="todo-row" aria-label="Att göra">
+    {% if todo and todo.total %}
+      {% if todo.vidimera %}<a class="todo todo-bad" href="{{ url_for('vidimering.worklist') }}">{{ todo.vidimera }} svar att vidimera</a>{% endif %}
+      {% if todo.osignerat %}<button type="button" class="todo todo-warn" data-filter="osignerat">{{ todo.osignerat }} osignerat</button>{% endif %}
+      {% if todo.beslut_utan_uppfoljning %}<span class="todo todo-warn">{{ todo.beslut_utan_uppfoljning }} beslut utan uppföljning</span>{% endif %}
+    {% else %}
+      <span class="todo todo-ok">Inget att åtgärda</span>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
 <p class="muted access-line">Patient (plattforms-id) <code>{{ patient_guid }}</code> ·
 <a href="/dashboard/view/{{ patient_guid }}">Patientens dashboard</a> ·
 <a href="{{ url_for('vidimering.worklist') }}">Svar att vidimera</a> ·
@@ -11,9 +28,19 @@
 
 <section class="card journal">
   <h2>Vårdkontakter, anteckningar och medicinska beslut</h2>
+  <details class="help"><summary>Om journalen</summary>
   <p class="muted">Innehållet lagras i journaldatabasen cdr1; varje signering, rättelse och makulering
-  registreras i journalen på en viss version. Inget skrivs över: alla versioner och händelser visas.
-  Signering, kontrasignering, rättelse och makulering kräver inloggning med andra faktor.</p>
+  registreras på en viss version. Inget skrivs över: alla versioner och händelser visas.
+  Signering, kontrasignering, rättelse och makulering kräver andra faktor.</p></details>
+  {% if not journal_error and journal and journal.plan_groups %}
+  <nav class="jfilter" aria-label="Filter">
+    <button type="button" class="jf active" data-filter="alla">Alla</button>
+    <button type="button" class="jf" data-filter="beslut">Beslut</button>
+    <button type="button" class="jf" data-filter="vardplan">Vårdplan</button>
+    <button type="button" class="jf" data-filter="anteckning">Anteckningar</button>
+    <button type="button" class="jf" data-filter="encounter">Vårdkontakter</button>
+  </nav>
+  {% endif %}
   {% if journal_error %}
   <p class="refusal">{{ journal_error.message }}</p>
   {% else %}
@@ -56,7 +83,10 @@
     {% endfor %}
     </section>
     {% else %}
-    <p class="muted">Inga vårdkontakter är registrerade för patienten.</p>
+    <div class="empty-state">
+      <p>Inga vårdkontakter är registrerade ännu.</p>
+      {% if actor.writes %}<p class="muted">Börja med <strong>Ny vårdkontakt</strong> nedan, eller skapa ett medicinskt beslut som öppnar en vårdkontakt i samma steg.</p>{% endif %}
+    </div>
     {% endfor %}
     {% for note in journal.orphan_notes %}{% set p = note %}{% include "journal/_journal_post.html" %}{% endfor %}
   {% endif %}
@@ -129,4 +159,34 @@
     {% endif %}
   {% endif %}
 </section>
+{# #1093 inkrement 3: filter-flikar. Progressiv förbättring — utan JS visas allt. #}
+<script>
+(function(){
+  var j = document.querySelector('.journal-page .journal');
+  if(!j) return;
+  function visible(c){ return c.style.display !== 'none'; }
+  function apply(f){
+    j.setAttribute('data-filter', f);
+    j.querySelectorAll('.post-card').forEach(function(c){
+      var show = f === 'alla'
+        || (f === 'osignerat' ? c.classList.contains('unsigned') : c.classList.contains('kind-' + f));
+      c.style.display = show ? '' : 'none';
+    });
+    ['.encounter', '.plan-lane'].forEach(function(sel){
+      j.querySelectorAll(sel).forEach(function(w){
+        var any = Array.prototype.some.call(w.querySelectorAll('.post-card'), visible);
+        w.style.display = (f === 'alla' || any) ? '' : 'none';
+      });
+    });
+    j.querySelectorAll('.jfilter .jf').forEach(function(t){
+      t.classList.toggle('active', t.getAttribute('data-filter') === f);
+    });
+  }
+  j.querySelectorAll('.jfilter .jf').forEach(function(t){
+    t.addEventListener('click', function(){ apply(t.getAttribute('data-filter')); });
+  });
+  var q = document.querySelector('.todo-row [data-filter="osignerat"]');
+  if(q) q.addEventListener('click', function(){ apply('osignerat'); j.scrollIntoView({behavior:'smooth'}); });
+})();
+</script>
 {% endblock %}

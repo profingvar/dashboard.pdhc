@@ -355,6 +355,10 @@ def _post_view(post: dict, versions: list[dict]) -> dict:
            "author_guid": rules.author_of({"events": events}),
            "care_plan_guid": _careplan_ref(versions[-1]) if versions else None,
            "voided": void, "missing_in_cdr": not vviews, "notes": [], "decisions": []}
+    # #1093 inkrement 3: signed-state on EVERY post (not only beslut) so the
+    # "Att göra"-raden can count osignerat across kinds. Additive.
+    out["signed_current"] = bool(cur and rules.signing_state(events, cur["version"])
+                                 ["signed_by"])
     if kind == decision.KIND:
         # #1057: the refs of EVERY version, so a result cited only by an
         # earlier version still shows that decision
@@ -362,8 +366,6 @@ def _post_view(post: dict, versions: list[dict]) -> dict:
         for res in versions:
             for ref in decision.cited_refs(res):
                 out["cites"].setdefault(ref, int(res["meta"]["versionId"]))
-        out["signed_current"] = bool(cur and rules.signing_state(events, cur["version"])
-                                     ["signed_by"])
     return out
 
 
@@ -428,6 +430,45 @@ def load(patient: str, actor: Actor) -> dict:
     out["emergency"] = any(a.emergency for a in decisions.values())
     out["hidden_total"] = sum(out["hidden"].values())
     return out
+
+
+def _all_post_views(journal_view: Optional[dict]) -> list[dict]:
+    """Every post view on the page: each vårdkontakt, its notes and decisions,
+    and the orphan notes. Pure, tolerant of a partial/empty view."""
+    jv = journal_view or {}
+    posts: list[dict] = []
+    for e in jv.get("encounters") or []:
+        posts.append(e)
+        posts.extend(e.get("notes") or [])
+        posts.extend(e.get("decisions") or [])
+    posts.extend(jv.get("orphan_notes") or [])
+    return posts
+
+
+def todo_counts(journal_view: Optional[dict], vidimering_view: Optional[dict],
+                orders_by_decision: Optional[dict]) -> dict:
+    """#1093 inkrement 3: the "Att göra"-raden. Three counts the clinician can
+    act on, derived from data already loaded for the page — no extra calls:
+
+      vidimera   svar (vidimering tasks) still 'requested'
+      osignerat  current posts, not voided, not yet signed
+      beslut_utan_uppfoljning  signed, non-voided decisions with no order
+
+    Pure and total: every input may be None (eps/request down) and the row
+    then simply shows fewer items, never an error."""
+    vv = vidimering_view or {}
+    orders = orders_by_decision or {}
+    vidimera = sum(1 for t in (vv.get("tasks") or [])
+                   if getattr(t.get("task"), "status", None) == "requested")
+    osignerat = sum(1 for p in _all_post_views(journal_view)
+                    if p.get("current") and not p.get("voided")
+                    and not p.get("signed_current"))
+    beslut = sum(1 for d in (journal_view or {}).get("decisions") or []
+                 if d.get("signed_current") and not d.get("voided")
+                 and not orders.get(d["id"]))
+    return {"vidimera": vidimera, "osignerat": osignerat,
+            "beslut_utan_uppfoljning": beslut,
+            "total": vidimera + osignerat + beslut}
 
 
 @dataclass

@@ -1236,3 +1236,18 @@ patient_page hämtar aktiva plantitlar (robust: try/except, sidan renderar även
 patient.html visar ett spår per vårdplan. Full svit 1679 gröna. Invarianten "journalsidan hämtar inte planer"
 (#1065-test) medvetet vänd. patient.html git/prod-divergens (header/#1065-länkar) kvarstår; loop-ändringen
 applicerades på BÅDA varianterna (identisk loop). KVAR: inkrement 3 (UX-led) + plain Ny vårdkontakt-planväljare.
+
+## #1093 inkrement 3 (UX-ledet) — 2026-12-11
+Synliga UX-passet: (1) patient-topp (roll · enhet · plattforms-id) + "Att göra"-rad
+(svar att vidimera / osignerat / beslut utan uppföljning) som pills — allt ur redan
+laddad data, inga nya anrop; (2) status-pill (signerad/osignerad) + typ-prick per post;
+(3) filter-flikar (Alla/Beslut/Vårdplan/Anteckningar/Vårdkontakter, progressiv JS); (4)
+"Om journalen"-text infälld; (5) ledande tomtillstånd. Datatillägg: _post_view sätter
+signed_current på ALLA poster (inte bara beslut); service.todo_counts() ren och total.
+Full svit 1685 gröna; render-testet bevisat falla mot beslut-only-signed_current.
+DEPLOY: patient.html prod-variant (option-1) byggd från git-inc3 + de 3 divergens-
+reverteringarna, KORSKONTROLLERAD (HEAD + samma reverteringar == live server-fil).
+Rebuild, DEPS IDENTICAL (28 pkgs), healthz 200, markup live, sibling-smoke 15/15,
+grannar (eps/request/cdr) 200. Rollback: tarball pre1093inc3_*.tgz.
+KVAR i EPIC #1093: plain "Ny vårdkontakt"-planväljare + beställningens plan-länk;
+samt Problem 2 (vårdgivar-affiliering → alla enheter, egen ticket).

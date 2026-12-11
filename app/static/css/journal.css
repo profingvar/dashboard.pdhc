@@ -76,3 +76,43 @@
 .journal-page .plan-lane > .lane-head { margin: 0 0 8px; font-size: 1rem; border-bottom: 2px solid var(--primary); padding-bottom: 4px; }
 .journal-page .plan-lane.unplanned > .lane-head { border-bottom-color: var(--border); color: var(--text-muted); }
 .journal-page .plan-lane .encounter { margin: 10px 0; }
+
+/* #1093 inkrement 3: UX-ledet — patient-topp, Att göra, pills, ikoner ----- */
+.journal-page .patient-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  margin: 2px 2px 10px; padding: 10px 14px; background: var(--card-bg);
+  border: 1px solid var(--border); border-radius: 8px; }
+.journal-page .patient-top .pt-ctx { display: flex; align-items: baseline; gap: 10px; font-weight: 600; }
+.journal-page .patient-top .pt-guid { font-weight: 400; font-size: .82rem; color: var(--text-muted); }
+.journal-page .todo-row { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.journal-page .todo { display: inline-block; font-size: .82rem; font-weight: 600; border-radius: 12px;
+  padding: 3px 11px; border: 1px solid var(--border); background: var(--j-soft); color: var(--text);
+  text-decoration: none; cursor: default; }
+.journal-page a.todo, .journal-page button.todo { cursor: pointer; }
+.journal-page .todo-bad { background: var(--j-bad-bg); color: var(--j-bad); border-color: #e3b4b4; }
+.journal-page .todo-warn { background: #fff5e6; color: #8a5a00; border-color: #e8c07a; }
+.journal-page .todo-ok { background: #eaf6ee; color: #0a7d55; border-color: #a9d8bd; }
+
+/* filter tabs */
+.journal-page .jfilter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.journal-page .jfilter .jf { background: transparent; color: var(--text-muted);
+  border: 1px solid var(--border); border-radius: 14px; padding: 3px 12px; font-size: .85rem; }
+.journal-page .jfilter .jf.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+/* status pill + type dot on a post */
+.journal-page .post-head .pill { font-size: .72rem; font-weight: 700; letter-spacing: .02em;
+  text-transform: uppercase; border-radius: 10px; padding: 1px 8px; }
+.journal-page .pill-ok { background: #eaf6ee; color: #0a7d55; }
+.journal-page .pill-warn { background: #fff5e6; color: #8a5a00; }
+.journal-page .pill-bad { background: var(--j-bad-bg); color: var(--j-bad); }
+.journal-page .post-head .kind-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block;
+  background: var(--border); flex: none; align-self: center; }
+.journal-page .post-card.kind-beslut .kind-dot { background: var(--primary); }
+.journal-page .post-card.kind-vardplan .kind-dot { background: #0a7d55; }
+.journal-page .post-card.kind-encounter .kind-dot { background: #7a5cc0; }
+.journal-page .post-card.voided .kind-dot { background: var(--j-bad); }
+
+/* collapsible help + guiding empty state */
+.journal-page details.help > summary { cursor: pointer; color: var(--text-muted); font-size: .82rem; margin: 2px 0 6px; }
+.journal-page .empty-state { border: 1px dashed var(--border); border-radius: 8px; padding: 16px; margin: 10px 0;
+  text-align: center; background: var(--j-soft); }
+.journal-page .empty-state p { margin: 4px 0; }

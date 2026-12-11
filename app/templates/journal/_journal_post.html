@@ -28,9 +28,14 @@
 {% endmacro %}
 
 {% set cur = (p.versions | selectattr('version', 'equalto', p.current.version) | first) if p.current else None %}
-<article class="post-card kind-{% if p.kind %}{{ p.kind }}{% elif p.type == 'Encounter' %}encounter{% else %}anteckning{% endif %}{% if p.voided %} voided{% endif %}" id="post-{{ p.id }}">
+<article class="post-card kind-{% if p.kind %}{{ p.kind }}{% elif p.type == 'Encounter' %}encounter{% else %}anteckning{% endif %}{% if p.voided %} voided{% endif %}{% if p.current and not p.voided and not p.signed_current %} unsigned{% endif %}" id="post-{{ p.id }}">
   <div class="post-head">
+    <span class="kind-dot" aria-hidden="true"></span>
     <h3>{{ p.type_sv }}</h3>
+    {% if cur and not p.voided %}
+      {% if p.signed_current %}<span class="pill pill-ok" title="{{ cur.signing }}">signerad</span>
+      {% else %}<span class="pill pill-warn">osignerad</span>{% endif %}
+    {% endif %}
     {% if cur %}<span class="status">version {{ cur.version }} · {{ cur.status_sv }} · {{ cur.signing }}</span>{% endif %}
     {% if p.voided %}<span class="badge bad">{{ 'makulerad' if p.voided.activity == 'makulerad' else 'felregistrerad' }}</span>{% endif %}
   </div>

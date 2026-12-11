@@ -1030,3 +1030,11 @@ app/templates/journal/patient.html              # gruppera vårdkontakter per v�
 app/static/css/journal.css                      # .plan-lane / .lane-head
 app/tests/test_journal_decision_autoencounter_1090.py  # +plan-spår-test
 app/tests/test_journal_vardplan_inbox_1065.py   # invariant vänd: journalsidan hämtar nu planer
+
+# #1093 inkrement 3 (UX-ledet) 2026-12-11
+app/journal/service.py                          # signed_current på ALLA poster; todo_counts() (pure)
+app/routes/journal.py                           # patient_page skickar todo till mallen
+app/templates/journal/_journal_post.html        # typ-prick + status-pill (signerad/osignerad); unsigned-klass
+app/templates/journal/patient.html              # patient-topp + Att göra-rad + filter-flikar + ledande tomtillstånd + filter-JS
+app/static/css/journal.css                      # patient-top, todo, jfilter, pills, kind-dot, empty-state
+app/tests/test_journal_inc3_1093.py             # todo_counts + render (band/pill/osignerat)
