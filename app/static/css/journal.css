@@ -70,3 +70,9 @@
 .journal-page details.versions-history > summary,
 .journal-page details.more > summary { cursor: pointer; color: var(--text-muted); font-size: .82rem; }
 .journal-page .orders { margin: 8px 0; font-size: .92rem; }
+
+/* #1093 inkrement 2: plan-centrerad tidslinje --------------------------- */
+.journal-page .plan-lane { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 16px 0; background: var(--card-bg); }
+.journal-page .plan-lane > .lane-head { margin: 0 0 8px; font-size: 1rem; border-bottom: 2px solid var(--primary); padding-bottom: 4px; }
+.journal-page .plan-lane.unplanned > .lane-head { border-bottom-color: var(--border); color: var(--text-muted); }
+.journal-page .plan-lane .encounter { margin: 10px 0; }

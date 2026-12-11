@@ -128,8 +128,9 @@ def test_the_page_shows_the_care_plan_and_the_kind(client, as_user, w):
     assert "Vårdplansnotering" in html and "Diabetes typ 2 (version 3) (aktiv vårdplan)" in html
     assert f"CarePlan {CAREPLAN[:8]} (request.pdhc)" in html
     assert NOTE_TEXT in html
-    # the journal page itself does not ask request for care plans
-    assert len(w.req.calls) == n
+    # #1093 inkrement 2: the plan-centred timeline NOW fetches the active care
+    # plans once, to title the plan lanes (was: the page made no such call).
+    assert len(w.req.calls) == n + 1
 
 
 def test_the_form_page_lists_the_active_plans(client, as_user, w):

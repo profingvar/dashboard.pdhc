@@ -1022,3 +1022,11 @@ app/journal/vardplan.py                         # vårdplansnoteringen binder vi
 app/routes/journal.py                           # _decision_form_page hämtar aktiva planer
 app/templates/journal/decision_form.html        # planväljare (auto vid en, "Ingen vårdplan")
 app/tests/test_journal_decision_autoencounter_1090.py  # +3 test (bind/unbound/okänd plan)
+
+# #1093 inkrement 2 (2026-12-11): plan-centrerad tidslinje
+app/journal/service.py                          # _careplan_ref; care_plan_guid på vyn; load() plan_groups
+app/routes/journal.py                           # patient_page hämtar plantitlar (robust vid request-fel)
+app/templates/journal/patient.html              # gruppera vårdkontakter per vårdplan-spår (+ "Utan vårdplan")
+app/static/css/journal.css                      # .plan-lane / .lane-head
+app/tests/test_journal_decision_autoencounter_1090.py  # +plan-spår-test
+app/tests/test_journal_vardplan_inbox_1065.py   # invariant vänd: journalsidan hämtar nu planer

@@ -153,3 +153,13 @@ def test_1093_an_unknown_care_plan_is_refused(client, as_user, dworld, monkeypat
     r = post_decision_new(client, care_plan_guid="deadbeef-0000-4000-8000-00000000dead")
     assert r.status_code == 400
     assert dworld.cdr.writes() == []
+
+
+def test_1093_bound_decision_appears_under_its_plan_lane(client, as_user, dworld, monkeypatch):
+    _one_plan(monkeypatch)
+    task()
+    as_user(doctor())
+    assert post_decision_new(client, care_plan_guid=CP_1093).status_code == 303
+    html = flat(client.get(f"/journal/patient/{PATIENT}"))
+    assert "Vårdplan: Diabetesplan" in html          # the plan lane is titled from request
+    assert "plan-lane" in html

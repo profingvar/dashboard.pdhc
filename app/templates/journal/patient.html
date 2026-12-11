@@ -23,7 +23,11 @@
     {% endfor %}
     {% endif %}
     {% if journal.emergency %}<p class="flag">Nödöppning gäller: läsningen loggas som nödöppning.</p>{% endif %}
-    {% for enc in journal.encounters %}
+    {% for grp in journal.plan_groups %}
+    {% set cp = plan_titles.get(grp.care_plan_guid) %}
+    <section class="plan-lane{% if not grp.care_plan_guid %} unplanned{% endif %}">
+      <h3 class="lane-head">{% if grp.care_plan_guid %}Vårdplan: {{ cp.title if cp else 'okänd plan' }}{% if cp and cp.period_start %} <span class="muted">(från {{ cp.period_start|sv_time }})</span>{% endif %}{% else %}Utan vårdplan{% endif %}</h3>
+    {% for enc in grp.encounters %}
     <div class="encounter">
       {% set p = enc %}{% include "journal/_journal_post.html" %}
       <div class="notes">
@@ -49,6 +53,8 @@
         {% endif %}
       </div>
     </div>
+    {% endfor %}
+    </section>
     {% else %}
     <p class="muted">Inga vårdkontakter är registrerade för patienten.</p>
     {% endfor %}

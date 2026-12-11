@@ -157,6 +157,15 @@ def _with_care_plan(body: dict, care_plan_guid: Optional[str]) -> dict:
     return body
 
 
+def _careplan_ref(res: dict) -> Optional[str]:
+    """#1093: the CarePlan guid a stored resource is basedOn (read side)."""
+    for b in (res.get("basedOn") or []):
+        r = ((b or {}).get("reference") or "")
+        if r.startswith("CarePlan/"):
+            return (r.split("/", 1)[1][:36] or "").lower() or None
+    return None
+
+
 def _validate_care_plan(patient: str, care_plan_guid: Optional[str]) -> None:
     """#1093: a chosen vårdplan must be one of the patient's ACTIVE CarePlans
     in request.pdhc. None (Ingen vårdplan) is always allowed."""
@@ -344,6 +353,7 @@ def _post_view(post: dict, versions: list[dict]) -> dict:
            "id": post["id"], "unit_name": post["unit_name"] or post["unit"],
            "versions": vviews, "events": events, "current": cur,
            "author_guid": rules.author_of({"events": events}),
+           "care_plan_guid": _careplan_ref(versions[-1]) if versions else None,
            "voided": void, "missing_in_cdr": not vviews, "notes": [], "decisions": []}
     if kind == decision.KIND:
         # #1057: the refs of EVERY version, so a result cited only by an
@@ -403,6 +413,18 @@ def load(patient: str, actor: Actor) -> dict:
         view["addresses"] = addr.get(i, [])
     out["encounters"].sort(key=lambda v: ((v["current"] or {}).get("summary", {}).get("start")
                                           or ""), reverse=True)
+    # #1093 inkrement 2: group the vårdkontakter under their vårdplan so the
+    # journal reads as ONE timeline per plan; unbound ("Utan vårdplan") last.
+    def _start(e):
+        return (e["current"] or {}).get("summary", {}).get("start") or ""
+    groups: dict = {}
+    for v in out["encounters"]:
+        groups.setdefault(v.get("care_plan_guid"), []).append(v)
+    planned = sorted((g for g in groups if g),
+                     key=lambda g: max(_start(e) for e in groups[g]), reverse=True)
+    out["plan_groups"] = [{"care_plan_guid": g, "encounters": groups[g]} for g in planned]
+    if None in groups:
+        out["plan_groups"].append({"care_plan_guid": None, "encounters": groups[None]})
     out["emergency"] = any(a.emergency for a in decisions.values())
     out["hidden_total"] = sum(out["hidden"].values())
     return out

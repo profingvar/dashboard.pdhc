@@ -1228,3 +1228,11 @@ mot aktiva planer; create_decision ärver (basedOn på beslutet); vårdplansnote
 Beslutsformuläret har planväljare (auto vid en öppen plan, "Ingen vårdplan (akut/övrigt)"). Full svit 1679 gröna.
 KVAR i epic: plain "Ny vårdkontakt"-formuläret saknar ännu planväljare (kräver planhämtning på journalsidan);
 beställningens plan-länk; sen inkrement 2 (plan-centrerad tidslinje) + 3 (UX-led).
+
+## #1093 inkrement 2 (2026-12-11) — plan-centrerad tidslinje
+DEPLOYED dashboard (rebuild, DEPS IDENTICAL; pre1093inc2 rollback; healthz 200, smoke 15/15).
+load() returnerar plan_groups (vårdkontakter grupperade per care_plan_guid; "Utan vårdplan" sist).
+patient_page hämtar aktiva plantitlar (robust: try/except, sidan renderar även om request.pdhc är nere).
+patient.html visar ett spår per vårdplan. Full svit 1679 gröna. Invarianten "journalsidan hämtar inte planer"
+(#1065-test) medvetet vänd. patient.html git/prod-divergens (header/#1065-länkar) kvarstår; loop-ändringen
+applicerades på BÅDA varianterna (identisk loop). KVAR: inkrement 3 (UX-led) + plain Ny vårdkontakt-planväljare.
