@@ -1213,3 +1213,10 @@ image-tag `dashboard_pdhc-app:pre1090` som rollback). Verifierat: healthz 200, n
 - DEP-DRIFT vid rebuild: 4 transitiva opinnade deps bumpades (certifi 2026.10.23→2026.11.20,
   charset-normalizer 3.5.2→3.5.3, idna 3.20→3.21, packaging 26.3→26.4). Ofarliga patch/minor;
   app frisk. requirements.txt pinnar bara direkta deps (#785); överväg att pinna dessa fyra.
+
+## #1092 (2026-12-11) — kompakt, kontext-först journalpost
+DEPLOYED (kirurgisk rebuild, cachat dep-lager → DEPS IDENTICAL; pre1092 rollback). healthz 200, sibling-smoke 15/15.
+Posten leder nu med typ · version · status · signering; aktuell version visas som text (makro vcontent),
+hela versionshistoriken bakom "Alla N versioner" (bara vid >1 version), rätta/makulera under "Mer".
+#1057-spårbarheten (Observation/ServiceRequest-refs, "grundad på beslutets version") bevarad i hover/title
+— test_the_chain... + hela sviten (1676) gröna. EJ committad än (väntar på "push").

@@ -55,3 +55,18 @@
 .journal-page .post-card h3 .badge { vertical-align: middle; }
 /* the two entry buttons on their own row, a little breathing space */
 .journal-page .encounter { margin: 18px 0; }
+
+/* #1091: compact, context-first journal post ---------------------------- */
+.journal-page .post-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 2px 0; }
+.journal-page .post-head h3 { margin: 0; font-size: 1.05rem; }
+.journal-page .post-head .status { font-size: .82rem; color: var(--text-muted); }
+.journal-page .meta { font-size: .78rem; margin: 0 0 8px; }
+.journal-page .post-body { margin: 4px 0 8px; }
+.journal-page .post-body .underlag, .journal-page .post-body .sub,
+.journal-page .post-body .careplan, .journal-page .post-body .diagnoser { margin: 6px 0; font-size: .92rem; }
+.journal-page .post-body .underlag ul { margin: 2px 0; padding-left: 18px; }
+.journal-page .chip { display: inline-block; background: var(--j-soft); border: 1px solid var(--border);
+  border-radius: 10px; padding: 1px 8px; margin: 2px 4px 2px 0; font-size: .85rem; }
+.journal-page details.versions-history > summary,
+.journal-page details.more > summary { cursor: pointer; color: var(--text-muted); font-size: .82rem; }
+.journal-page .orders { margin: 8px 0; font-size: .92rem; }

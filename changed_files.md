@@ -1011,3 +1011,7 @@ app/templates/journal/patient.html             # länk till nytt beslut; table-w
 app/templates/journal/_journal_post.html       # korttyps-klass, dold rå id, Händelser hopfälld, table-wrap
 app/static/css/journal.css                     # table-wrap, lättare tabeller, korttyps-färg, hopfällning
 app/tests/test_journal_decision_autoencounter_1090.py  # NY: 7 tester
+
+# #1092 (2026-12-11): kompakt, kontext-först journalpost
+app/templates/journal/_journal_post.html       # aktuell version som text + makro, historik/händelser hopfällda, kontext-rad, spårbarhet i hover
+app/static/css/journal.css                      # post-head/status/meta/chip/historik-CSS

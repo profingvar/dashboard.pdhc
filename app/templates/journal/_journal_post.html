@@ -1,56 +1,66 @@
-{# One post (vårdkontakt or anteckning): every version, every event, actions. #}
+{# One post (vårdkontakt, anteckning, vårdplan or beslut): the current version
+   shown plainly; older versions and events folded away; actions last. #}
+{% macro vcontent(p, v, trace) %}
+  {% if p.type == 'Encounter' %}<strong>{{ v.summary.klass_sv }}</strong>,
+    {{ v.summary.start|sv_time }}{% if v.summary.end %}–{{ v.summary.end|sv_time }}{% endif %}<br>{% endif %}
+  {% if p.kind == 'beslut' %}{% set d = v.summary %}
+    {% if d.description %}<strong>{{ d.description }}</strong><br>{% endif %}
+    <span class="posttext">{{ d.text }}</span>
+    {% if d.underlag %}<div class="underlag"><em>Underlag</em><ul>
+      {% for u in d.underlag %}{% set tk = trace.tasks.get(u.ref) %}
+      <li title="{{ u.ref }}">{% if tk %}{{ tk.term }} <span class="val">{{ tk.value }}</span>
+            {% if tk.task.status == 'completed' and tk.event %}<span class="muted">vidimerad av {{ tk.event.agent_display or tk.event.agent_user_guid }}</span>{% endif %}
+            {% if tk.task.service_request_guid %}<span class="muted" title="ServiceRequest/{{ tk.task.service_request_guid }}">· beställd</span>{% endif %}
+          {% else %}{{ u.display or u.ref }}{% endif %}
+          {% if u.finding %}<br><span>Fynd: {{ u.finding }}</span>{% endif %}</li>
+      {% endfor %}</ul></div>{% endif %}
+    {% if d.problems %}<div class="diagnoser"><em>Diagnoser</em>
+      {% for pr in d.problems %}<span class="chip" title="Condition {{ (pr.guid or '')[:8] }} ({{ pr.cdr }})">{{ pr.display }}</span>{% endfor %}
+    </div>{% endif %}
+    {% if d.info %}<div class="sub"><em>Information till patienten:</em> <span class="posttext">{{ d.info }}</span></div>{% endif %}
+    {% if d.installning %}<div class="sub"><em>Patientens inställning:</em> <span class="posttext">{{ d.installning }}</span></div>{% endif %}
+  {% else %}
+    {% if p.kind == 'vardplan' and v.summary.care_plan %}<div class="careplan"><em>Vårdplan:</em> {{ v.summary.care_plan.display or 'vårdplan' }}
+      <span class="muted" title="CarePlan {{ v.summary.care_plan.guid[:8] }} (request.pdhc)"></span></div>{% endif %}
+    <span class="posttext">{{ v.summary.text }}</span>
+  {% endif %}
+  {% if v.orphan %}<br><span class="flag">Versionen saknar händelse i journalen (skrivningen registrerades inte i record).</span>{% endif %}
+{% endmacro %}
+
+{% set cur = (p.versions | selectattr('version', 'equalto', p.current.version) | first) if p.current else None %}
 <article class="post-card kind-{% if p.kind %}{{ p.kind }}{% elif p.type == 'Encounter' %}encounter{% else %}anteckning{% endif %}{% if p.voided %} voided{% endif %}" id="post-{{ p.id }}">
-  <h3>{{ p.type_sv }}
-    {% if p.current %}<span class="badge">version {{ p.current.version }}</span>{% endif %}
+  <div class="post-head">
+    <h3>{{ p.type_sv }}</h3>
+    {% if cur %}<span class="status">version {{ cur.version }} · {{ cur.status_sv }} · {{ cur.signing }}</span>{% endif %}
     {% if p.voided %}<span class="badge bad">{{ 'makulerad' if p.voided.activity == 'makulerad' else 'felregistrerad' }}</span>{% endif %}
-  </h3>
-  <p class="muted">Skriven vid {{ p.unit_name }}{% if p.addresses %} · kopia till {{ p.addresses|join(', ') }}{% endif %}
-    <span class="pid" title="id {{ p.id }}">· id {{ p.id[:8] }}…</span></p>
+  </div>
+  <p class="muted meta">{{ p.unit_name }}{% if p.addresses %} · kopia till {{ p.addresses|join(', ') }}{% endif %}<span class="pid" title="id {{ p.id }}"> · id {{ p.id[:8] }}…</span></p>
   {% if p.missing_in_cdr %}
   <p class="refusal">Posten finns i journalens händelser men inte i journaldatabasen cdr1.</p>
   {% endif %}
 
-  <div class="table-wrap">
-  <table class="versions">
-    <thead><tr><th>Version</th><th>Innehåll</th><th>Status</th><th>Signering</th></tr></thead>
-    <tbody>
-    {% for v in p.versions %}
-    <tr class="{% if v.status == 'entered-in-error' %}bad{% endif %}{% if p.current and v.version != p.current.version %} old{% endif %}">
-      <td>{{ v.version }}{% if p.current and v.version == p.current.version %} <span class="muted">(aktuell)</span>{% endif %}</td>
-      <td>
-        {% if p.type == 'Encounter' %}<strong>{{ v.summary.klass_sv }}</strong>,
-          {{ v.summary.start|sv_time }}{% if v.summary.end %}–{{ v.summary.end|sv_time }}{% endif %}<br>{% endif %}
-        {% if p.kind == 'beslut' %}{% set d = v.summary %}
-          {% if d.description %}<strong>{{ d.description }}</strong><br>{% endif %}
-          <span class="posttext">{{ d.text }}</span>
-          {% if d.underlag %}<div class="underlag"><em>Underlag</em><ul>
-            {% for u in d.underlag %}{% set tk = trace.tasks.get(u.ref) %}
-            <li>{% if tk %}{{ tk.term }} <span class="val">{{ tk.value }}</span>
-                  {% if tk.task.status == 'completed' and tk.event %}<span class="muted">vidimerad av {{ tk.event.agent_display or tk.event.agent_user_guid }}</span>{% endif %}
-                  {% if tk.task.service_request_guid %}<span class="muted">· beställning <code title="{{ tk.task.service_request_guid }}">ServiceRequest/{{ tk.task.service_request_guid[:8] }}</code></span>{% endif %}
-                {% else %}{{ u.display or u.ref }}{% endif %}
-                <span class="ref muted" title="{{ u.ref }}"></span>
-                {% if u.finding %}<br><span>Fynd: {{ u.finding }}</span>{% endif %}</li>
-            {% endfor %}</ul></div>{% endif %}
-          {% if d.problems %}<div><em>Diagnoser</em><ul>
-            {% for pr in d.problems %}<li>{{ pr.display }} <code class="muted" title="identifierare i {{ pr.cdr }}">Condition {{ (pr.guid or '')[:8] }} ({{ pr.cdr }})</code></li>{% endfor %}
-          </ul></div>{% endif %}
-          {% if d.info %}<div><em>Information till patienten:</em> <span class="posttext">{{ d.info }}</span></div>{% endif %}
-          {% if d.installning %}<div><em>Patientens inställning:</em> <span class="posttext">{{ d.installning }}</span></div>{% endif %}
-        {% else %}
-        {% if p.kind == 'vardplan' and v.summary.care_plan %}<div class="careplan"><em>Vårdplan:</em> {{ v.summary.care_plan.display or 'vårdplan' }}
-          <code class="muted" title="CarePlan i request.pdhc (logisk referens)">CarePlan {{ v.summary.care_plan.guid[:8] }} (request.pdhc)</code></div>{% endif %}
-        <span class="posttext">{{ v.summary.text }}</span>
-        {% endif %}
-        {% if v.orphan %}<br><span class="flag">Versionen saknar händelse i journalen (skrivningen registrerades inte i record).</span>{% endif %}
-      </td>
-      <td>{{ v.status_sv }}</td>
-      <td>{{ v.signing }}</td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
+  {% if cur %}<div class="post-body">{{ vcontent(p, cur, trace) }}</div>{% endif %}
+
+  {% if p.versions|length > 1 %}
+  <details class="versions-history">
+    <summary>Alla {{ p.versions|length }} versioner</summary>
+    <div class="table-wrap">
+    <table class="versions">
+      <thead><tr><th>Version</th><th>Innehåll</th><th>Status</th><th>Signering</th></tr></thead>
+      <tbody>
+      {% for v in p.versions %}
+      <tr class="{% if v.status == 'entered-in-error' %}bad{% endif %}{% if p.current and v.version != p.current.version %} old{% endif %}">
+        <td>{{ v.version }}{% if p.current and v.version == p.current.version %} <span class="muted">(aktuell)</span>{% endif %}</td>
+        <td>{{ vcontent(p, v, trace) }}</td>
+        <td>{{ v.status_sv }}</td>
+        <td>{{ v.signing }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% endif %}
 
   <details class="events">
     <summary>Händelser ({{ p.events|length }})</summary>
@@ -75,8 +85,7 @@
     {% set os = trace.orders.get(p.id, []) %}
     {% if trace.orders_error %}<p class="flag">{{ trace.orders_error }}</p>{% endif %}
     {% if os %}<ul>{% for o in os %}
-      <li>{{ o.title or 'Beställning' }} <code title="{{ o.guid }}">ServiceRequest/{{ (o.guid or '')[:8] }}</code>,
-          status {{ o.status }}{% if o.decision_version %}, grundad på beslutets version {{ o.decision_version }}{% endif %}{% if o.requester %}, beställd av {{ o.requester }}{% endif %}</li>
+      <li>{{ o.title or 'Beställning' }} <span class="muted" title="ServiceRequest/{{ o.guid }}">· status {{ o.status }}{% if o.decision_version %}, grundad på beslutets version {{ o.decision_version }}{% endif %}{% if o.requester %}, beställd av {{ o.requester }}{% endif %}</span></li>
     {% endfor %}</ul>{% elif not trace.orders_error %}<p class="muted">Inga beställningar.</p>{% endif %}
     {% if trace.may_decide and p.current and not p.voided %}
       {% if p.signed_current %}
@@ -127,43 +136,48 @@
   {# operator 2026-11-25: only the author or an SU corrects or voids; the
      server enforces it (rules.AUTHOR_ONLY), this only hides the forms #}
   {% if p.current and not p.voided and (actor.su or (actor.writes and actor.user_guid == p.author_guid)) %}
-  <details class="action">
-    <summary>Rätta (ny version)</summary>
-    <form method="post" action="{{ base }}/ratta">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="version" value="{{ p.current.version }}">
-      {% if p.type == 'Encounter' %}
-        <label>Typ <select name="klass">{% for c, t in classes.items() %}<option value="{{ c }}"{% if c == p.current.summary.klass %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
-        <label>Start <input type="datetime-local" name="start" value="{{ p.current.summary.start|local_input }}" required></label>
-        <label>Slut <input type="datetime-local" name="end" value="{{ p.current.summary.end|local_input }}"></label>
-        <label class="block">Kontaktorsak <textarea name="reason_text" rows="2">{{ p.current.summary.text }}</textarea></label>
-      {% elif p.kind == 'beslut' %}
-        <label class="block">Rubrik eller frågeställning <input name="description" value="{{ p.current.summary.description }}"></label>
-        <label class="block">Bedömning och beslut <textarea name="summary" rows="5" required>{{ p.current.summary.text }}</textarea></label>
-        <label class="block">Information till patienten <textarea name="information" rows="3">{{ p.current.summary.info }}</textarea></label>
-        <label class="block">Patientens inställning <textarea name="installning" rows="2">{{ p.current.summary.installning }}</textarea></label>
-        <p class="muted">Underlag och diagnoser ändras inte genom rättelse; nytt underlag är ett nytt beslut.</p>
-      {% else %}
-        <label class="block">Anteckning <textarea name="text" rows="5" required>{{ p.current.summary.text }}</textarea></label>
-      {% endif %}
-      <label class="block">Skäl till rättelsen (krävs) <input name="reason" required></label>
-      <button>Spara rättelse</button>
-    </form>
-  </details>
-  <details class="action">
-    <summary>Makulera eller markera som felregistrerad</summary>
-    <form method="post" action="{{ base }}/makulera">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="version" value="{{ p.current.version }}">
-      <label class="block">Skäl till makuleringen (krävs) <input name="reason" required></label>
-      <button class="danger">Makulera</button>
-    </form>
-    <form method="post" action="{{ base }}/felregistrera">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="version" value="{{ p.current.version }}">
-      <label class="block">Varför är posten felregistrerad (krävs) <input name="reason" required></label>
-      <button class="danger">Markera som felregistrerad</button>
-    </form>
+  <details class="action more">
+    <summary>Rätta, makulera eller felregistrera</summary>
+    <div class="block">
+    <details class="action">
+      <summary>Rätta (ny version)</summary>
+      <form method="post" action="{{ base }}/ratta">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="version" value="{{ p.current.version }}">
+        {% if p.type == 'Encounter' %}
+          <label>Typ <select name="klass">{% for c, t in classes.items() %}<option value="{{ c }}"{% if c == p.current.summary.klass %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+          <label>Start <input type="datetime-local" name="start" value="{{ p.current.summary.start|local_input }}" required></label>
+          <label>Slut <input type="datetime-local" name="end" value="{{ p.current.summary.end|local_input }}"></label>
+          <label class="block">Kontaktorsak <textarea name="reason_text" rows="2">{{ p.current.summary.text }}</textarea></label>
+        {% elif p.kind == 'beslut' %}
+          <label class="block">Rubrik eller frågeställning <input name="description" value="{{ p.current.summary.description }}"></label>
+          <label class="block">Bedömning och beslut <textarea name="summary" rows="5" required>{{ p.current.summary.text }}</textarea></label>
+          <label class="block">Information till patienten <textarea name="information" rows="3">{{ p.current.summary.info }}</textarea></label>
+          <label class="block">Patientens inställning <textarea name="installning" rows="2">{{ p.current.summary.installning }}</textarea></label>
+          <p class="muted">Underlag och diagnoser ändras inte genom rättelse; nytt underlag är ett nytt beslut.</p>
+        {% else %}
+          <label class="block">Anteckning <textarea name="text" rows="5" required>{{ p.current.summary.text }}</textarea></label>
+        {% endif %}
+        <label class="block">Skäl till rättelsen (krävs) <input name="reason" required></label>
+        <button>Spara rättelse</button>
+      </form>
+    </details>
+    <details class="action">
+      <summary>Makulera eller markera som felregistrerad</summary>
+      <form method="post" action="{{ base }}/makulera">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="version" value="{{ p.current.version }}">
+        <label class="block">Skäl till makuleringen (krävs) <input name="reason" required></label>
+        <button class="danger">Makulera</button>
+      </form>
+      <form method="post" action="{{ base }}/felregistrera">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="version" value="{{ p.current.version }}">
+        <label class="block">Varför är posten felregistrerad (krävs) <input name="reason" required></label>
+        <button class="danger">Markera som felregistrerad</button>
+      </form>
+    </details>
+    </div>
   </details>
   {% endif %}
 </article>
