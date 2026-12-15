@@ -17,6 +17,12 @@
   {% endif %}
   <p><strong>Länken visas bara nu.</strong> Den kan användas en gång{% if expires_at %} och gäller i 7 dagar{% endif %}.
     Öppnas inte Meddelanden, kopiera texten eller länken och ge den till patienten på annat sätt.</p>
+  {% if qr_svg %}
+  <div class="iv-qr-wrap" id="iv-qr-wrap">
+    <div class="iv-qr-box" id="iv-qr-box">{{ qr_svg|safe }}</div>
+    <p class="iv-qr-cap">Eller låt patienten <strong>skanna QR-koden</strong> med mobilkameran för att öppna inbjudan.</p>
+  </div>
+  {% endif %}
   <label for="iv-text">Meddelandet</label>
   <textarea id="iv-text" readonly rows="5">{{ text }}</textarea>
   <div class="iv-actions">

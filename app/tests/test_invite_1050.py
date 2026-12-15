@@ -553,6 +553,32 @@ def test_the_done_page_forms_the_message_exactly(app, c, up):
     assert sent[-1]["patient"] == P1
 
 
+def test_the_done_page_shows_a_qr_of_the_invite_link(c, up):
+    # The patient can scan the invite instead of following the SMS/link.
+    import importlib.util
+    import pytest
+    if importlib.util.find_spec("segno") is None:
+        pytest.skip("segno not installed in this environment")
+    _open(c)
+    html = _post(c, "skicka").get_data(as_text=True)
+    assert 'id="iv-qr-box"' in html
+    assert "<svg" in html                      # inline, server-generated
+    assert "skanna QR-koden" in html
+
+
+def test_invite_qr_svg_is_inline_and_safe():
+    import importlib.util
+    import pytest
+    if importlib.util.find_spec("segno") is None:
+        pytest.skip("segno not installed in this environment")
+    from app.routes.invite import invite_qr_svg
+    svg = invite_qr_svg("https://sso.pdhc.se/patient-invite/abc123")
+    assert svg.lstrip().startswith("<svg")   # inline-embeddable
+    assert "<?xml" not in svg                 # no XML prolog
+    # never let a bad URL take the page down
+    assert isinstance(invite_qr_svg(""), str)
+
+
 def test_an_invite_link_with_reserved_characters_is_encoded_in_the_body(c, up):
     odd = "https://sso.test/patient-invite/a&b=c?d#e+f"
     up.sso_answer = _Resp(201, {"invite_guid": "g", "invite_url": odd,
