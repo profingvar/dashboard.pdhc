@@ -1044,3 +1044,10 @@ app/templates/journal/patient.html              # planväljare i plain "Ny vård
 app/journal/decision.py                         # orders_citing_decisions bär care_plan_guid
 app/templates/journal/_journal_post.html        # order visar "Vårdplan: <titel>"-chip
 app/tests/test_journal_inc3_1093.py             # +planväljare- och order-plan-test
+
+## 2026-12-15 — QR on the patient-invite page (#1050)
+- requirements.txt — add segno==1.6.1 (pure-python QR, SVG output).
+- app/routes/invite.py — invite_qr_svg(url): server-side inline SVG QR (BytesIO->decode); passed to invite_done.html as qr_svg. Fails soft to "" so the page still renders link+SMS.
+- app/templates/invite_done.html — show the QR (iv-qr-box) under the link note.
+- app/templates/_invite_style.html — .iv-qr-* styles (200px, white box).
+- app/tests/test_invite_1050.py — 2 new tests (done page shows QR; helper is inline/safe). 37 pass.

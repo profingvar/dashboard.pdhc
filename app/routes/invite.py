@@ -188,6 +188,22 @@ def eps_mobile(phones: list[str]) -> tuple[str, str | None]:
 # the message
 # --------------------------------------------------------------------------
 
+def invite_qr_svg(url: str) -> str:
+    """An inline SVG QR of the invite URL, generated server-side (no external
+    JS/CDN). The patient scans it with the phone camera to open the invite.
+    Returns '' on any failure so the page still renders the link and the SMS
+    button — the QR is a convenience, never the only way."""
+    try:
+        import io
+        import segno
+        buf = io.BytesIO()  # segno's SVG writer emits bytes, not text
+        segno.make(url, error="m").save(
+            buf, kind="svg", scale=4, border=2, xmldecl=False)
+        return buf.getvalue().decode("utf-8")
+    except Exception:  # noqa: BLE001 — a QR failure must not break the page
+        return ""
+
+
 def message_text(given_name: str, unit_name: str, invite_url: str) -> str:
     return (f"Hej {given_name}! {unit_name} bjuder in dig till Patientappen. "
             f"Öppna länken för att skapa ditt konto: {invite_url} "
@@ -427,6 +443,7 @@ def send(guid: str):
     resp = make_response(render_template(
         "invite_done.html", ctx=ctx, choice=choice, invite_url=invite["invite_url"],
         text=text, sms=sms_href(choice["mobile"], text),
+        qr_svg=invite_qr_svg(invite["invite_url"]),
         expires_at=invite.get("expires_at")))
     resp.headers["Cache-Control"] = "no-store"
     resp.headers["Pragma"] = "no-cache"
