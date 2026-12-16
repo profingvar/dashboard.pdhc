@@ -104,13 +104,38 @@ def patient_page(patient_guid):
     plan_titles = {p["guid"]: p for p in plans.plans}
     # #1093 inkrement 3: the "Att göra"-raden, from data already loaded.
     todo = service.todo_counts(jview, vview, trace.get("orders"))
+    # #1104: who among the next-of-kin may read this patient (fail-soft, like plans).
+    from app.journal import anhoriga as _anhoriga
+    try:
+        anh = _anhoriga.load(patient_guid)
+    except Exception:
+        anh = _anhoriga.AnhorigaView(error="unavailable")
     return render_template("journal/patient.html", patient_guid=patient_guid,
                            record_url=record_url,
                            address_roles=_address_roles() if actor.writes else [],
                            decision=g.access_decision, journal=jview, journal_error=jerror,
                            actor=actor, classes=service.ENCOUNTER_CLASS, plans=plans,
                            plan_titles=plan_titles, todo=todo,
-                           vidimering=vview, vidimering_error=verror, trace=trace)
+                           vidimering=vview, vidimering_error=verror, trace=trace,
+                           anhoriga=anh)
+
+
+@bp.post("/journal/patient/<patient_guid>/anhoriga/<grant_guid>/revoke")
+@patient_route("anhoriga_revoke", write=True)
+def anhoriga_revoke(patient_guid, grant_guid):
+    """#1104: a professional at the patient's unit withdraws a next-of-kin
+    read grant ("dra in för vården"). eps re-applies the same unit gate."""
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf",
+                        "Formuläret har gått ut. Ladda om sidan.")
+    from app.journal import anhoriga
+    ok, err = anhoriga.revoke(patient_guid, grant_guid)
+    if ok:
+        flash("Läsrätten är indragen. Den närstående kan inte längre läsa journalen.")
+    else:
+        flash("Kunde inte dra in läsrätten just nu. Försök igen.")
+    return redirect(url_for("journal.patient_page",
+                            patient_guid=patient_guid) + "#anhoriga")
 
 
 def _trace(patient_guid, actor, jview, vview) -> dict:

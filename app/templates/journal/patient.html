@@ -163,6 +163,45 @@
     {% endif %}
   {% endif %}
 </section>
+
+{# #1104: next-of-kin (anhörig) read access — who may read, and the access log #}
+<section class="card anhoriga" id="anhoriga">
+  <h2>Anhöriga med läsrätt</h2>
+  <p class="muted">Närstående som patienten gett läsrätt till sin journal. Patienten
+    styr detta i patientappen; vården kan dra in här. Varje inloggning och läsning loggas.</p>
+  {% if anhoriga.error %}
+    <p class="muted">Kunde inte hämta anhörig-behörigheter just nu.</p>
+  {% elif not anhoriga.grants %}
+    <p class="muted">Inga närstående har läsrätt.</p>
+  {% else %}
+    <ul class="anhoriga-list">
+      {% for grant in anhoriga.grants %}
+      <li class="anhorig-row">
+        <span class="anhorig-name">{{ grant.proxy_label or 'Närstående' }}</span>
+        <span class="muted">läsrätt sedan {{ grant.granted_at[:10] if grant.granted_at else '–' }}</span>
+        <form method="post" class="anhorig-revoke"
+              action="{{ url_for('journal.anhoriga_revoke', patient_guid=patient_guid, grant_guid=grant.guid) }}"
+              onsubmit="return confirm('Dra in läsrätten för {{ grant.proxy_label or 'denna närstående' }}?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="rv-btn rv-danger">Dra in</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  {% if anhoriga.log %}
+  <details class="help">
+    <summary>Inloggnings- och läslogg ({{ anhoriga.log|length }})</summary>
+    <ul class="muted anhoriga-log">
+      {% for e in anhoriga.log %}
+      <li>{{ e.created_at[:16] if e.created_at else '' }} ·
+        {{ 'läste journalen' if e.event_type == 'proxy_access_granted' else 'nekades åtkomst' }}
+        {% if e.actor_guid %}· närstående <code>{{ e.actor_guid[:8] }}…</code>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
 {# #1093 inkrement 3: filter-flikar. Progressiv förbättring — utan JS visas allt. #}
 <script>
 (function(){
