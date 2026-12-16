@@ -425,6 +425,21 @@ def build_plan_summary(
         ))
 
     pd_name, pd_version = _plan_definition_meta(care_plan)
+    # Metro map (operator 2026-12-02): a CarePlan carries the same frozen
+    # activities an SR snapshot does, so build its actions exactly as
+    # build_order_summary does. Without this a CarePlan-sourced plan drew an
+    # EMPTY metro (it was built when prod held only SRs). T0 = period_start,
+    # else the plan's creation date (stated as such on the map; never a T+
+    # origin elsewhere).
+    from app.dashboard import metro
+    snapshot = care_plan.get("plan_definition_snapshot") or {}
+    t0 = metro.parse_dt(care_plan.get("period_start"))
+    t0_source = "period_start" if t0 else None
+    if t0 is None:
+        t0 = metro.parse_dt(care_plan.get("created_at"))
+        t0_source = "ordered_at" if t0 else None
+    plan_actions = metro.actions(snapshot, t0,
+                                 metro.parse_dt(care_plan.get("period_end")))
     return PlanSummary(
         care_plan_guid=str(care_plan.get("care_plan_guid")
                            or care_plan.get("guid") or ""),
@@ -436,6 +451,9 @@ def build_plan_summary(
         period_end=care_plan.get("period_end"),
         status=care_plan.get("status"),
         items=tuple(items),
+        t0=metro._iso(t0) if t0 else None,
+        t0_source=t0_source,
+        actions=plan_actions,
     )
 
 
