@@ -1051,3 +1051,7 @@ app/tests/test_journal_inc3_1093.py             # +planväljare- och order-plan-
 - app/templates/invite_done.html — show the QR (iv-qr-box) under the link note.
 - app/templates/_invite_style.html — .iv-qr-* styles (200px, white box).
 - app/tests/test_invite_1050.py — 2 new tests (done page shows QR; helper is inline/safe). 37 pass.
+- app/journal/anhoriga.py (new) — #1104: dashboard client for the eps care proxy endpoints (list/access-log/revoke, pro bearer, fail-soft).
+- app/routes/journal.py — #1104: patient_page passes `anhoriga` (fail-soft); new POST .../anhoriga/<grant>/revoke (CSRF, write) -> eps care-revoke.
+- app/templates/journal/patient.html — #1104: "Anhöriga med läsrätt" panel (grants + Dra in + inloggnings-/läslogg).
+- app/tests/test_anhoriga_panel_1104.py (new) — #1104: 4 tests (panel lists/empty, revoke calls eps + redirects, CSRF required); positive ones proven to fail without route+template.
