@@ -2,6 +2,32 @@
 {% block jtitle %}Journal{% endblock %}
 {% block jbody %}
 <h1>Journal</h1>
+
+{% if actor.writes and plans.plans %}
+<section class="card" id="vardplaner">
+  <h2>Aktiva vårdplaner</h2>
+  <p class="muted">Att avsluta en vårdplan stänger dess öppna uppgifter och arkiverar
+    aktiviteten. Alla mätvärden finns kvar i CDR (inget raderas) och fortsätter visas.</p>
+  <ul class="plan-end-list">
+    {% for cp in plans.plans %}
+    <li class="plan-end-item">
+      <span class="plan-end-title">{{ cp.title }}{% if cp.period_start %}
+        <span class="muted">(från {{ cp.period_start|sv_time }})</span>{% endif %}</span>
+      <form method="post" class="plan-end-form"
+            action="{{ url_for('journal.careplan_end', patient_guid=patient_guid, careplan_guid=cp.guid) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="sr-only" for="st-{{ cp.guid }}">Hur avslutas vårdplanen</label>
+        <select id="st-{{ cp.guid }}" name="status">
+          <option value="completed">Avsluta (slutförd)</option>
+          <option value="revoked">Återkalla (avbruten)</option>
+        </select>
+        <button type="submit" class="button secondary">Avsluta vårdplan</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <header class="patient-top">
   <div class="pt-ctx">
     <span class="pt-role">{% if decision.code == 'su_admin' %}Systemadministratör{% else %}{{ decision.role|capitalize }}{% if actor.unit_name %} · {{ actor.unit_name }}{% endif %}{% endif %}</span>
