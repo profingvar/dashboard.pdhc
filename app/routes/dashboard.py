@@ -1208,7 +1208,11 @@ def patient_events(guid: str):
             observation_guid=p["observation_guid"],
             code_canonical=code,
             display_name=names.get(concept) or code,
-            value=p.get("value") if p.get("value") is not None else p.get("value_string"),
+            # #1117: a single-choice / categorical answer (Ja/Nej, EQ5D) has
+            # its value only in value_code; fall back to it so the flöde shows
+            # the answer instead of a blank. cdr1 projects value_code (#1116).
+            value=(p.get("value") if p.get("value") is not None
+                   else p.get("value_string") or p.get("value_code")),
             unit=p.get("unit"),
             effective_at=p.get("at"),
             source_cdr="cdr1",
@@ -1397,8 +1401,11 @@ def event_detail(observation_guid: str):
             unavailable.append(f"request:{type(exc).__name__}")
     row = EventRow(
         observation_guid=d["observation_guid"], code_canonical=code,
-        display_name=display, t_from_start_seconds=t_plus, value=d.get("value") if d.get("value") is not None
-        else d.get("value_string"), unit=d.get("unit"),
+        display_name=display, t_from_start_seconds=t_plus,
+        # #1117: fall back to value_code for a categorical answer (see flöde).
+        value=(d.get("value") if d.get("value") is not None
+               else d.get("value_string") or d.get("value_code")),
+        unit=d.get("unit"),
         effective_at=d.get("at"), source_cdr="cdr1",
         concept_guid=concept,
         transaction_guid=ctx.get("transaction_guid"),
