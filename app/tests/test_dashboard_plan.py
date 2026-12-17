@@ -183,3 +183,29 @@ def test_the_clock_is_named(monkeypatch):
     _, body = _get(app)
     assert body["displayTimeZone"] == "Europe/Stockholm"
     assert body["now"].endswith("+00:00")
+
+
+def test_terminal_plans_are_hidden_from_the_panel(monkeypatch):
+    """#1118: a finished (archived/revoked) plan is hidden from the panel
+    entirely; only live plans show. Its observations stay ORDERED (not listed
+    as 'unordered'), because planned_tx is computed from the full plan set."""
+    app = _app()
+    TX_LIVE, TX_DONE = "tx-live", "tx-archived"
+    live = PlanSummary(
+        care_plan_guid=None, source="service_request",
+        service_request_guid="sr-live", status="active",
+        items=(PlanItem(transaction_guid=TX_LIVE, title=TX_LIVE,
+                        state="planned", service_request_guid="sr-live"),))
+    done = PlanSummary(
+        care_plan_guid=None, source="service_request",
+        service_request_guid="sr-done", status="archived",
+        items=(PlanItem(transaction_guid=TX_DONE, title=TX_DONE,
+                        state="done", service_request_guid="sr-done"),))
+    cdr = _PagedCdr1([[_pt("o1", "2026-01-02T00:00:00Z", TX_DONE)]])
+    _wire_plan(monkeypatch, cdr, (live, done))
+    status, body = _get(app)
+    assert status == 200
+    assert len(body["plans"]) == 1
+    assert body["plans"][0]["items"][0]["transactionGuid"] == TX_LIVE
+    # the archived plan's observations are ordered, so NOT mis-flagged unordered
+    assert body["unordered"] == []

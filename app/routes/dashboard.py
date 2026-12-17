@@ -557,9 +557,19 @@ def patient_plan(guid: str):
     else:
         concepts = {}
 
+    # #1118: the plan panel shows only LIVE plans. Terminal plans (klar =
+    # archived/completed, avbruten = revoked/entered-in-error) are hidden
+    # entirely (operator 2026-12-17, Esther SimLab) — they stay in the journal
+    # and CDR. `planned_tx` above is computed from the FULL set, so a finished
+    # plan's observations are NOT mis-flagged "unordered" by this hiding.
+    from app.services.request_client import DONE_STATUSES, CANCELLED_STATUSES
+    _terminal_plan = DONE_STATUSES | CANCELLED_STATUSES
+    visible_plans = [p for p in plans
+                     if (p.status or "").strip().lower() not in _terminal_plan]
+
     _g._audit_n_rows = len(points)
     return jsonify({
-        "plans": _wire(list(plans)),
+        "plans": _wire(visible_plans),
         "plansKnown": plans_known,
         "observationsKnown": observations_known,
         # False = the scan stopped at its bound; counts are LOWER BOUNDS.
