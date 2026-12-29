@@ -619,6 +619,46 @@ class RequestClient:
                 status_code=r.status_code,
             ) from e
 
+    def _post(self, path: str, *, what: str, json: Any = None) -> Any:
+        """POST and return the parsed body, or raise. A 4xx raises
+        RequestUnreachable carrying the status so the caller can map it."""
+        if not self.base_url:
+            raise RequestNotConfigured(
+                f"{ENV_BASE_URL} is not set, so request.pdhc cannot be asked "
+                f"for {what}. Set {ENV_BASE_URL} to https://request.pdhc.se."
+            )
+        url = f"{self.base_url}{path}"
+        try:
+            r = requests.post(
+                url, json=json, headers=self._headers(), timeout=self.timeout,
+            )
+        except requests.RequestException as e:
+            raise RequestUnreachable(
+                f"request.pdhc {what} failed (network): {e}") from e
+        if r.status_code >= 400:
+            raise RequestUnreachable(
+                f"request.pdhc {what} returned {r.status_code}",
+                status_code=r.status_code,
+            )
+        try:
+            return r.json()
+        except ValueError as e:
+            raise RequestUnreachable(
+                f"request.pdhc {what} returned a non-JSON body",
+                status_code=r.status_code,
+            ) from e
+
+    def end_care_plan(self, care_plan_guid: str, *, status: str = "completed",
+                      reason: str | None = None) -> dict:
+        """`POST /api/v1/careplans/<guid>/end` — end + archive the plan and
+        revoke its still-open ServiceRequests. request.pdhc keeps every CDR
+        row (append-only), so the observations stay and keep showing here."""
+        body: dict = {"status": status}
+        if reason:
+            body["change_reason"] = reason
+        return self._post(f"/api/v1/careplans/{care_plan_guid}/end",
+                          what="care plan end", json=body)
+
     # -- CarePlans -------------------------------------------------------
     def fetch_care_plans(
         self,

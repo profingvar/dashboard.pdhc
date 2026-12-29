@@ -1055,3 +1055,13 @@ app/tests/test_journal_inc3_1093.py             # +planväljare- och order-plan-
 - app/routes/journal.py — #1104: patient_page passes `anhoriga` (fail-soft); new POST .../anhoriga/<grant>/revoke (CSRF, write) -> eps care-revoke.
 - app/templates/journal/patient.html — #1104: "Anhöriga med läsrätt" panel (grants + Dra in + inloggnings-/läslogg).
 - app/tests/test_anhoriga_panel_1104.py (new) — #1104: 4 tests (panel lists/empty, revoke calls eps + redirects, CSRF required); positive ones proven to fail without route+template.
+
+## 2026-12-17T15:55:24Z — #1117 flöde/detalj value_code fallback
+- app/routes/dashboard.py — EventRow value falls back value -> value_string -> value_code in patient_events and event_detail (categorical answers Ja/Nej, EQ5D were blank)
+- app/tests/test_dashboard_events.py — regression test_categorical_answer_renders_value_code_not_blank (proven to fail without the fix)
+- Deployed to dashboard_pdhc_app surgically 2026-12-17 (docker cp + restart, hash-guarded; image pre1117 tagged; release dir updated). Pairs with cdr #1116.
+
+## 2026-12-17T16:12:18Z — #1118 plan panel hides terminal plans
+- app/routes/dashboard.py — patient_plan filters the display list to non-terminal plans (DONE_STATUSES|CANCELLED_STATUSES hidden); planned_tx still from full set so finished plans' obs are not mis-flagged unordered
+- app/tests/test_dashboard_plan.py — regression test_terminal_plans_are_hidden_from_the_panel (proven to fail without the fix)
+- Deployed surgically to dashboard_pdhc_app 2026-12-17 (hash-guarded cp + restart; image dashboard_pdhc-app:pre1117 still the rollback; in-container dashboard.py.pre1118 backup; release dir updated)

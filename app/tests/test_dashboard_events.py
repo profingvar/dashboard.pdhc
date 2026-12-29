@@ -217,3 +217,19 @@ def test_the_cursor_and_limit_reach_cdr1_and_limit_is_CAPPED(monkeypatch):
     _get(app, "/dashboard/patients/p1/events?cursor=ABC&limit=99999")
     assert cdr1.calls[0]["cursor"] == "ABC"
     assert cdr1.calls[0]["limit"] == 500
+
+
+def test_categorical_answer_renders_value_code_not_blank(monkeypatch):
+    """#1117: a single-choice answer (Ja/Nej, EQ5D) arrives with value and
+    value_string null and the answer only in value_code. The flöde row must
+    show it, not a blank, so the clinician sees what the patient answered."""
+    app = _app()
+    cat = {"code": CODE, "at": "2026-04-12T10:00:00+00:00", "value": None,
+           "unit": None, "value_string": None, "value_code": "Ja",
+           "org_guid": "org-a", "observation_guid": "oc1",
+           "transaction_guid": "txn", "ingest_raw_guid": "ing-oc1",
+           "care_plan_guid": None}
+    _wire(monkeypatch, _Cdr1(_page([cat])))
+    status, body = _get(app)
+    assert status == 200
+    assert body["rows"][0]["value"] == "Ja"

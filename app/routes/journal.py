@@ -138,6 +138,35 @@ def anhoriga_revoke(patient_guid, grant_guid):
                             patient_guid=patient_guid) + "#anhoriga")
 
 
+@bp.post("/journal/patient/<patient_guid>/careplan/<careplan_guid>/end")
+@patient_route("careplan_end", write=True)
+def careplan_end(patient_guid, careplan_guid):
+    """#1109: care ends + archives a vårdplan. request.pdhc sets a terminal
+    CarePlan.status and revokes the plan's still-open ServiceRequests, so the
+    patient's open tasks close and it leaves the active list. Nothing in the
+    CDR is touched — every mätvärde stays (append-only) and keeps showing."""
+    if not csrf_valid():
+        return _refused(patient_guid, 400, "csrf",
+                        "Formuläret har gått ut. Ladda om sidan.")
+    status = (request.form.get("status") or "completed").strip()
+    if status not in ("completed", "revoked"):
+        status = "completed"
+    from app.services import request_client
+    from app.services.request_client import RequestClientError
+    label = "avslutad" if status == "completed" else "återkallad"
+    try:
+        request_client.build_client().end_care_plan(careplan_guid, status=status)
+        flash(f"Vårdplanen är {label}. Öppna uppgifter är stängda; alla "
+              "mätvärden finns kvar i CDR och visas här.")
+    except RequestClientError as e:
+        if getattr(e, "status_code", None) == 409:
+            flash("Vårdplanen var redan avslutad.")
+        else:
+            flash("Kunde inte avsluta vårdplanen just nu. Försök igen.")
+    return redirect(url_for("journal.patient_page",
+                            patient_guid=patient_guid) + "#vardplaner")
+
+
 def _trace(patient_guid, actor, jview, vview) -> dict:
     """#1057: traceability both ways, read from the stored resources.
 
