@@ -73,6 +73,12 @@
 
 {% block scripts %}
 <script>
+// DEBT-38: every CDR-sourced value that goes through innerHTML is escaped.
+function escapeHtml(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[c]);
+}
 // Variables we expose in the chooser. Display names + canonical URIs;
 // the canonicals match what cdr.pdhc Phase 1.1 stores.
 const VARIABLES = [
@@ -158,9 +164,9 @@ function renderLatestValues(latest) {
   for (const def of VARIABLES) {
     const v = byCanonical[def.canonical];
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>${def.name}</td>
-                    <td class="value">${v ? `${v.value} ${v.unit || def.unit || ""}` : "—"}</td>
-                    <td style="font-size:.78rem;color:#666;">${v && v.effective ? v.effective.slice(0,10) : ""}</td>`;
+    tr.innerHTML = `<td>${escapeHtml(def.name)}</td>
+                    <td class="value">${v ? `${escapeHtml(v.value)} ${escapeHtml(v.unit || def.unit || "")}` : "—"}</td>
+                    <td style="font-size:.78rem;color:#666;">${v && v.effective ? escapeHtml(String(v.effective).slice(0,10)) : ""}</td>`;
     tbody.appendChild(tr);
   }
 }
@@ -195,8 +201,8 @@ async function refreshAgp() {
     if (val == null) continue;
     const d = document.createElement("div");
     d.className = "stat";
-    d.innerHTML = `<div class="v">${typeof val === "number" ? val.toFixed(unit==="%" ? 1 : 1) : val}${unit}</div>
-                   <div class="l">${label}</div>`;
+    d.innerHTML = `<div class="v">${typeof val === "number" ? val.toFixed(1) : escapeHtml(val)}${escapeHtml(unit)}</div>
+                   <div class="l">${escapeHtml(label)}</div>`;
     card.appendChild(d);
   }
 
@@ -279,9 +285,9 @@ async function refreshEvents() {
   for (const e of data.events || []) {
     const li = document.createElement("li");
     if (e.kind === "encounter") {
-      li.innerHTML = `<span class="badge">enc</span> ${e.start ? e.start.slice(0,10) : ""} — ${e.display || ""} (${e.class || ""})`;
+      li.innerHTML = `<span class="badge">enc</span> ${e.start ? escapeHtml(String(e.start).slice(0,10)) : ""} — ${escapeHtml(e.display || "")} (${escapeHtml(e.class || "")})`;
     } else {
-      li.innerHTML = `<span class="badge" style="background:#fee;color:#a04;">hypo</span> ${e.at ? e.at.slice(0,10) : ""} — ${e.count} events/day`;
+      li.innerHTML = `<span class="badge" style="background:#fee;color:#a04;">hypo</span> ${e.at ? escapeHtml(String(e.at).slice(0,10)) : ""} — ${escapeHtml(e.count)} events/day`;
     }
     ul.appendChild(li);
   }

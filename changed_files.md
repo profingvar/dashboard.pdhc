@@ -1065,3 +1065,19 @@ app/tests/test_journal_inc3_1093.py             # +planväljare- och order-plan-
 - app/routes/dashboard.py — patient_plan filters the display list to non-terminal plans (DONE_STATUSES|CANCELLED_STATUSES hidden); planned_tx still from full set so finished plans' obs are not mis-flagged unordered
 - app/tests/test_dashboard_plan.py — regression test_terminal_plans_are_hidden_from_the_panel (proven to fail without the fix)
 - Deployed surgically to dashboard_pdhc_app 2026-12-17 (hash-guarded cp + restart; image dashboard_pdhc-app:pre1117 still the rollback; in-container dashboard.py.pre1118 backup; release dir updated)
+
+## 2026-12-29 — QC Batch #2: merge live branches + hardening (DEBT-36/37/38)
+- Merged origin/anhorig-dashboard-1104, origin/dashboard-metro-careplan-1106, origin/fix/1117-value-code-fallback (#1104, #1106, #1109, #1117, #1118) — clean, no conflicts.
+- Live check (read-only, 2026-12-29): dashboard_pdhc_app (created 2026-12-26) runs app code == commit 6bb4c33 (#1109); its dashboard.py == main, i.e. the 2026-12-17 surgical #1117/#1118 deploys were LOST on the container recreate. No live-only hotfix exists that git lacks.
+- app/__init__.py — INV-04 boot guards (AUTH_MODE default sso; refuse off / placeholder SECRET_KEY / empty or SQLite DATABASE_URL unless TESTING or DASHBOARD_ENV=development); ProxyFix(x_for=1, x_proto=1, x_host=1).
+- app/services/safe_redirect.py (new) — same-origin relative `next` only.
+- app/routes/auth.py — callback rejects missing/empty state or no session state; login/callback `next` restricted.
+- app/routes/charts.py — /admin-read-attest `next` restricted.
+- app/templates/nurse_workspace.html — escapeHtml() on CDR values written via innerHTML.
+- app/templates/journal/patient.html, journal/vidimering.html — confirm() on Avsluta vårdplan / Vidimera; revoke confirm no longer interpolates the label into JS (data-confirm).
+- app/static/css/pdhc.css, dashboard.css, app/templates/base.html — base font 15px, visible focus rings, lang="sv".
+- .gitignore, .dockerignore, .env.example — .env.bak*/*.pre* ignored; AUTH_MODE=sso, EPS_BLOCKS_API_KEY, SESSION_COOKIE_SECURE etc. documented; no placeholder secrets.
+- top_rules.md, tests/test_chaos_isolation.py — LAN IP removed (RFC 5737 placeholder; SIM_TUNNEL_HOST required).
+- app/tests/test_dashboard_fixtures_974.py — Skatteverket test number 19121212-1212 replaces 811218-9876; #974 plan tests updated to #1118 (terminal plans hidden).
+- app/tests/test_saved_design.py, test_patient_picker.py — explicit AUTH_MODE=off (default is now sso).
+- app/tests/test_qc_dashboard_hardening.py (new) — 58 tests.

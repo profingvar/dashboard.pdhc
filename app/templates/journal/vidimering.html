@@ -37,7 +37,9 @@ andra faktor och görs av beställaren eller en läkare vid enheten.</p>
     <td>{{ r.version }}{% if r.corrected %} <span class="badge">korrigerat svar</span>{% endif %}</td>
     <td>{{ r.owner }}</td>
     <td>{% if r.may_vidimera and not wl.read_only %}
-      <form method="post" action="{{ url_for('vidimering.vidimera', patient_guid=r.patient_guid, task_guid=r.guid) }}">
+      <form method="post" action="{{ url_for('vidimering.vidimera', patient_guid=r.patient_guid, task_guid=r.guid) }}"
+            data-confirm="Vidimera svaret? Vidimeringen loggas i ditt namn."
+            onsubmit="return confirm(this.dataset.confirm);">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="flik" value="{{ wl.tab }}">
         <button type="submit">Vidimera</button>

@@ -21,3 +21,7 @@ e2e/test-results/
 e2e/playwright-report/
 e2e/.cache/
 test-results/
+
+# Local env backups and pre-change snapshots (never commit)
+.env.bak*
+*.pre*

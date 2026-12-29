@@ -2,6 +2,7 @@ import os
 import logging
 from datetime import datetime, timezone
 from flask import Flask, jsonify
+from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_migrate import Migrate
 from app.models import db
 from app.eps_env import eps_env
@@ -14,12 +15,58 @@ def _results_dir():
     return root
 
 
+# DEBT-37 / INV-04: values that must never reach a real deployment.
+_PLACEHOLDER_SECRETS = frozenset({
+    "", "dev", "change-me", "changeme", "change_me", "secret", "secret-key",
+    "replace-me", "replaceme", "please-change", "test", "xxx",
+})
+
+
+class InsecureConfigError(RuntimeError):
+    """create_app refuses to boot a fail-open configuration (INV-04)."""
+
+
+def _truthy(value) -> bool:
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _is_dev_or_test(app) -> bool:
+    return (bool(app.config.get("TESTING"))
+            or _truthy(os.environ.get("TESTING"))
+            or (os.environ.get("DASHBOARD_ENV") or "").strip().lower() == "development")
+
+
+def _enforce_boot_guards(app) -> None:
+    """Fail CLOSED at boot (INV-04): outside testing/development, refuse
+    AUTH_MODE=off, an empty/placeholder SECRET_KEY, and an empty or SQLite
+    DATABASE_URL. Development opts out with DASHBOARD_ENV=development; tests
+    with TESTING=True (config or environment)."""
+    if _is_dev_or_test(app):
+        if not app.config.get("SECRET_KEY"):
+            app.config["SECRET_KEY"] = "dev"  # dev/test only, never prod
+        return
+    problems = []
+    if (app.config.get("AUTH_MODE") or "").strip().lower() != "sso":
+        problems.append("AUTH_MODE must be 'sso'")
+    if (app.config.get("SECRET_KEY") or "").strip().lower() in _PLACEHOLDER_SECRETS:
+        problems.append("SECRET_KEY is empty or a placeholder")
+    db_url = (app.config.get("DATABASE_URL") or "").strip().lower()
+    if not db_url or db_url.startswith("sqlite"):
+        problems.append("DATABASE_URL is empty or SQLite")
+    if problems:
+        # Name the variables, never their values.
+        raise InsecureConfigError(
+            "refusing to start (INV-04): " + "; ".join(problems)
+            + ". Set DASHBOARD_ENV=development for local development.")
+
+
 def create_app(config=None):
     app = Flask(__name__)
     app.config.from_mapping(
-        SECRET_KEY=os.environ.get("SECRET_KEY", "dev"),
+        SECRET_KEY=os.environ.get("SECRET_KEY", ""),
         DATABASE_URL=os.environ.get("DATABASE_URL", ""),
-        AUTH_MODE=os.environ.get("AUTH_MODE", "off"),
+        # INV-04: default to SSO; "off" must be asked for (dev/test only).
+        AUTH_MODE=os.environ.get("AUTH_MODE", "sso"),
         GATEWAY_BASE_URL=os.environ.get("GATEWAY_BASE_URL", ""),
         # #471.4 (DPO-approved #472): apply the indispensable-care spärr LIFT
         # on CDR1 series reads (expose lift-covered concepts despite a block).
@@ -29,6 +76,11 @@ def create_app(config=None):
     )
     if config:
         app.config.update(config)
+    _enforce_boot_guards(app)
+    # nginx terminates TLS and proxies to gunicorn: trust exactly one hop of
+    # X-Forwarded-For/-Proto/-Host so url_for(_external=True), request.scheme
+    # and request.remote_addr reflect the client, not the proxy.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     app.config["SQLALCHEMY_DATABASE_URI"] = app.config.get("DATABASE_URL") or "sqlite:///:memory:"
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False

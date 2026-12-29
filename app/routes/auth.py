@@ -8,6 +8,7 @@ from flask import (
     Blueprint, current_app, request, redirect, url_for, session, flash,
     render_template_string,
 )
+from app.services.safe_redirect import safe_next
 from app.auth import (
     initiate_sso_login, validate_sso_token, has_analysis_access,
     has_care_delivery_access, _upsert_local_user,
@@ -20,7 +21,10 @@ bp = Blueprint("auth", __name__, url_prefix="/auth")
 def login():
     if current_app.config.get("AUTH_MODE", "off") == "off":
         return redirect(url_for("views.landing"))
-    next_url = request.args.get("next") or session.pop("sso_next", None) or url_for("views.landing")
+    landing = url_for("views.landing")
+    # DEBT-38: same-origin relative paths only (no open redirect).
+    next_url = safe_next(request.args.get("next"), "") \
+        or safe_next(session.pop("sso_next", None), "") or landing
     state = str(uuid.uuid4())
     session["sso_state"] = state
     session["sso_next"] = next_url
@@ -37,7 +41,9 @@ def callback():
         flash("No token received from SSO.", "danger")
         return redirect(url_for("auth.login"))
     expected = session.pop("sso_state", None)
-    if state != expected:
+    # DEBT-38: a missing state on EITHER side must fail; `None == None` was a
+    # login-CSRF bypass (callback hit with no state and no login started).
+    if not state or not expected or state != expected:
         flash("Invalid state — please try again.", "danger")
         return redirect(url_for("auth.login"))
     blob = validate_sso_token(token)
@@ -64,7 +70,8 @@ def callback():
     session["sso_token"] = token
     session["access_blob"] = blob
     session.permanent = True
-    next_url = session.pop("sso_next", url_for("views.landing"))
+    landing = url_for("views.landing")
+    next_url = safe_next(session.pop("sso_next", None), landing)
     return redirect(next_url)
 
 

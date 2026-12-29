@@ -249,16 +249,14 @@ def test_plan_states_are_judged_against_the_clock(fixtures_app, fixtures_client)
     assert all(i["scheduledAt"] is None for i in hf_cp["items"])
 
 
-def test_plan_shows_the_unclaimed_revoked_order_on_hf(fixtures_client):
+def test_plan_hides_the_unclaimed_revoked_order_on_hf(fixtures_client):
+    # #1118 (operator 2026-12-17): terminal plans (klar/avbruten) are hidden
+    # from the plan panel; they stay in the journal and CDR. The fixture's
+    # unclaimed REVOKED order (Ekokardiografi) is therefore not listed.
     plans = _plan(fixtures_client, HF)["plans"]
-    assert len(plans) == 2
-    sr = next(p for p in plans if p["source"] == "service_request")
-    assert sr["carePlanGuid"] is None                    # no CarePlan claims it
-    assert sr["serviceRequestGuid"] == fx._g(fx.K_SR, 5)
-    assert sr["status"] == "revoked"
-    assert sr["planDefinitionName"] == "Ekokardiografi (fixtur)"
-    assert [(i["title"], i["state"]) for i in sr["items"]] == [
-        ("Ejektionsfraktion (LVEF)", "cancelled")]
+    assert len(plans) == 1
+    assert not any(p["source"] == "service_request" for p in plans)
+    assert fx._g(fx.K_SR, 5) not in {p.get("serviceRequestGuid") for p in plans}
     # CONTROL: the claimed order is folded into its CarePlan, not cancelled.
     cp = next(p for p in plans if p["source"] == "care_plan")
     assert cp["carePlanGuid"] == fx.CP_HF

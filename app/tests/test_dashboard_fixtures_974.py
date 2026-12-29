@@ -106,8 +106,10 @@ def test_plan_items_are_done_planned_AND_overdue(fixtures_client):
     states = {i["state"] for p in b["plans"] for i in p["items"]}
     assert {"done", "planned", "overdue"} <= states
     _, hf = _get(fixtures_client, f"/dashboard/patients/{fx.PATIENT_HF}/plan")
-    assert any(p["source"] == "service_request" and p["status"] == "revoked"
-               for p in hf["plans"]), "an order no CarePlan claims"
+    # #1118 (operator 2026-12-17): terminal plans are hidden from the panel,
+    # so the unclaimed REVOKED order is no longer listed; the live CarePlan is.
+    assert not any(p["status"] == "revoked" for p in hf["plans"])
+    assert any(p["source"] == "care_plan" for p in hf["plans"])
 
 
 # ---------------------------------------------------------------------------
@@ -197,7 +199,8 @@ def test_every_personnummer_has_an_INVALID_luhn_checksum():
     assert not any(fx.luhn_valid(p) for p in pnrs)
     # CONTROL: the checker accepts a valid number, and exactly one check digit
     # completes each stem — so "invalid" above is a real verdict.
-    assert fx.luhn_valid("811218-9876")
+    # Skatteverket's public test series number, not a real person.
+    assert fx.luhn_valid("19121212-1212")
     for p in pnrs:
         stem = p.replace("-", "")[2:11]
         assert sum(fx.luhn_valid(stem + str(d)) for d in range(10)) == 1

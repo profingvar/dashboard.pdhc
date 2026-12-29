@@ -19,6 +19,8 @@ DEV_GUID = "00000000-0000-0000-0000-000000000000"
 def _app():
     app = create_app({
         "TESTING": True,
+        # INV-04: AUTH_MODE now defaults to "sso"; this suite uses the dev SU.
+        "AUTH_MODE": "off",
         "DATABASE_URL": "sqlite:///:memory:",
         "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
         "SQLALCHEMY_ENGINE_OPTIONS": {

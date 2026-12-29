@@ -333,7 +333,10 @@ summary.rv-btn::-webkit-details-marker { display: none; }
 .metro-band { fill: var(--line); cursor: help; }
 .metro-origin { fill: var(--line); }
 .metro-station { fill: var(--card-bg); stroke: var(--line); stroke-width: 3; cursor: help; }
-.metro-station:hover, .metro-station:focus, .metro-band:hover, .metro-band:focus { stroke: var(--text); stroke-width: 3; outline: none; }
+.metro-station:hover, .metro-band:hover { stroke: var(--text); stroke-width: 3; }
+/* a11y: keyboard focus must stay visible on metro stations and bands. */
+.metro-station:focus, .metro-band:focus { stroke: var(--text); stroke-width: 3; }
+.metro-station:focus-visible, .metro-band:focus-visible { stroke: var(--primary); stroke-width: 5; outline: 3px solid var(--primary); outline-offset: 2px; }
 .metro-tip { position: absolute; z-index: 20; max-width: 22rem; padding: 0.5rem 0.7rem; border-radius: 6px;
   background: var(--text); color: var(--card-bg); font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,.25); pointer-events: none; }
 .metro-tip ul { margin: 0.2rem 0 0; padding-left: 1rem; }

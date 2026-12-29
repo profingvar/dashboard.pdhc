@@ -17,6 +17,8 @@ import app.routes.picker as picker
 def _app(config=None):
     cfg = {
         "TESTING": True,
+        # INV-04: AUTH_MODE now defaults to "sso"; this suite uses the dev SU.
+        "AUTH_MODE": "off",
         "DATABASE_URL": "sqlite:///:memory:",
         "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
         "SQLALCHEMY_ENGINE_OPTIONS": {

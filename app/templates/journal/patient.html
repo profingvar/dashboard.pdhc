@@ -14,7 +14,9 @@
       <span class="plan-end-title">{{ cp.title }}{% if cp.period_start %}
         <span class="muted">(från {{ cp.period_start|sv_time }})</span>{% endif %}</span>
       <form method="post" class="plan-end-form"
-            action="{{ url_for('journal.careplan_end', patient_guid=patient_guid, careplan_guid=cp.guid) }}">
+            action="{{ url_for('journal.careplan_end', patient_guid=patient_guid, careplan_guid=cp.guid) }}"
+            data-confirm="Avsluta vårdplanen {{ cp.title }}? Den döljs från planpanelen men finns kvar i journalen."
+            onsubmit="return confirm(this.dataset.confirm);">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="sr-only" for="st-{{ cp.guid }}">Hur avslutas vårdplanen</label>
         <select id="st-{{ cp.guid }}" name="status">
@@ -168,7 +170,9 @@
             {% elif t.status == 'cancelled' %}Avbruten: {{ v.reason }}
             {% else %}Att vidimera
               {% if actor.writes %}
-              <form method="post" action="{{ url_for('vidimering.vidimera', patient_guid=patient_guid, task_guid=t.guid) }}">
+              <form method="post" action="{{ url_for('vidimering.vidimera', patient_guid=patient_guid, task_guid=t.guid) }}"
+                    data-confirm="Vidimera svaret? Vidimeringen loggas i ditt namn."
+                    onsubmit="return confirm(this.dataset.confirm);">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="tillbaka" value="patient">
                 <button type="submit">Vidimera</button>
@@ -207,7 +211,8 @@
         <span class="muted">läsrätt sedan {{ grant.granted_at[:10] if grant.granted_at else '–' }}</span>
         <form method="post" class="anhorig-revoke"
               action="{{ url_for('journal.anhoriga_revoke', patient_guid=patient_guid, grant_guid=grant.guid) }}"
-              onsubmit="return confirm('Dra in läsrätten för {{ grant.proxy_label or 'denna närstående' }}?');">
+              data-confirm="Dra in läsrätten för {{ grant.proxy_label or 'denna närstående' }}?"
+              onsubmit="return confirm(this.dataset.confirm);">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="rv-btn rv-danger">Dra in</button>
         </form>

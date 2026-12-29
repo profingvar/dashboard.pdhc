@@ -7,7 +7,8 @@ the dashboard's federation correctly classifies the result as
 
 Skipped unless both:
   - ``MONITOR_PDHC_SERVICE_KEY`` set in env
-  - the test process can drive ``ssh miserver@192.168.1.154`` non-interactively
+  - ``SIM_TUNNEL_HOST`` names the server (``user@host``) and the test
+    process can drive ``ssh $SIM_TUNNEL_HOST`` non-interactively
 
 Always restarts cdr3 in teardown — even if assertions fail mid-test —
 so the cluster is left as it was found.
@@ -25,7 +26,9 @@ import requests
 
 DASHBOARD = os.environ.get("DASHBOARD_BASE_URL", "https://dashboard.pdhc.se")
 KEY = os.environ.get("MONITOR_PDHC_SERVICE_KEY", "")
-SSH_HOST = os.environ.get("SIM_TUNNEL_HOST", "miserver@192.168.1.154")
+# No default host: the LAN address is not committed. RFC 5737 TEST-NET-1
+# placeholder, unreachable by design, so an unset variable skips via _ssh_available().
+SSH_HOST = os.environ.get("SIM_TUNNEL_HOST", "miserver@192.0.2.1")
 TARGET_CDR = "cdr3"  # the one we stop/start
 TARGET_CONTAINER = "cdr_pdhc_3_app"
 

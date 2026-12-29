@@ -20,7 +20,7 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.6;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 a { color: var(--primary); text-decoration: none; }
@@ -170,6 +170,13 @@ tr:hover { background: var(--bg); }
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 2px rgba(37,99,235,0.1);
+}
+/* a11y: a clearly visible keyboard focus ring (WCAG 2.4.7). */
+.form-control:focus-visible,
+a:focus-visible, button:focus-visible, select:focus-visible,
+input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
 }
 select.form-control { appearance: auto; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }

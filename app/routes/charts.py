@@ -105,8 +105,10 @@ def admin_read_attest():
     session["admin_read_reason"] = reason
     g._audit_event_type = "admin_override"
     g._audit_admin_justification = reason
+    # DEBT-38: same-origin relative paths only (no open redirect).
+    from app.services.safe_redirect import is_safe_next
     nxt = request.form.get("next")
-    if nxt:
+    if is_safe_next(nxt):
         return redirect(nxt)
     return jsonify(ok=True)
 

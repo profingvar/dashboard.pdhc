@@ -24,7 +24,7 @@ The following project rules apply to this service and to the document suite. Sou
 
 **Rule 11.** All results of tests etc. are stored in ./results/<timestamp>results/ (ISO-8601 UTC; e.g. 2026-02-19T14-30-00Z_results).
 
-**Rule 12.** You have non sudo ssh/sco to miserver@192.168.1.154 /usr/local/www/dashboard.pdhc. Ask before each operation.
+**Rule 12.** You have non sudo ssh/sco to the server (miserver@mac-mini; address in the home-lab inventory) /usr/local/www/dashboard.pdhc. Ask before each operation.
 
 **Rule 13.** (Later in project.) tickets are presented in the ~/T7_sidewinder/tickethandler
 
