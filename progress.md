@@ -1261,3 +1261,17 @@ DEPLOY: request rebuild (app+worker), fält live, health 200, smoke 8/8 — DEPS
 godartade transitiver (certifi/charset-normalizer/idna/packaging/coverage), som #1090.
 dashboard rebuild, prod-variant korskontrollerad, DEPS IDENTICAL, healthz 200, smoke 15/15.
 Rollback: request-app:pre1093 + fil-backup; dashboard pre1093rest tarball/tagg.
+
+#1104 (2026-12-16) — step 4 dashboard side ("Anhöriga med läsrätt" panel).
+Branch anhorig-dashboard-1104. On the open-patient journal page a professional at
+the patient's unit now sees which next-of-kin may READ the patient (name + "sedan
+<datum>"), can "Dra in" each grant (POST -> eps care-revoke, CSRF-protected), and
+an inloggnings-/läslogg (the eps proxy audit: who logged in / what was read/
+refused). Client app/journal/anhoriga.py reads eps with the professional's own
+bearer (eps re-applies the /patientkort unit gate); fail-soft like plans (a blip
+-> the panel says so, the page still renders; a 404 reads as "none"). Rule 24:
+only renders on a patient page the professional may open (@patient_route gate).
+Tests: test_anhoriga_panel_1104.py 4 (panel lists/empty; revoke calls eps +
+redirects; CSRF required) — positive ones proven to fail without route+template.
+Full dashboard suite 1693 pass. NOT deployed (coordinator deploys). Needs the eps
+branch anhorig-dashboard-eps-1104 live (the three care endpoints) to show data.
