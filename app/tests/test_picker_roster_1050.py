@@ -18,6 +18,8 @@ They are never printed.
 """
 from __future__ import annotations
 
+import time
+
 import json
 import logging
 import re
@@ -436,6 +438,7 @@ def test_su_without_units_gets_cdr1_break_glass_list_and_no_eps_fan_out(c, up):
     up.blob = _blob(units=(), is_su_admin=True)
     with c.session_transaction() as s:
         s["admin_read_reason"] = "test attest"
+        s["admin_read_reason_expires_at"] = time.time() + 1800  # B-10
     html = c.get("/select").get_data(as_text=True)
     assert up.eps_roster_calls() == []
     (cdr,) = up.cdr_calls()
@@ -449,6 +452,7 @@ def test_su_with_own_units_gets_their_rosters(c, up):
     up.blob = _blob(units=(UNIT_B,), is_su_admin=True)
     with c.session_transaction() as s:
         s["admin_read_reason"] = "test attest"
+        s["admin_read_reason_expires_at"] = time.time() + 1800  # B-10
     rows = _rows(c.get("/select").get_data(as_text=True))
     assert [u for _, u, _ in up.eps_roster_calls()] == [f"{EPS}/api/v1/clinics/{UNIT_B}/patients"]
     assert set(rows) == {P_BOTH, P_CDR, P_B}

@@ -42,11 +42,11 @@ the audit row, never in a URL. The response is `no-store`.
 """
 from __future__ import annotations
 
-from flask import Blueprint, g, make_response, render_template, session
+from flask import Blueprint, g, make_response, render_template
 
 from app.auth import org_guids_for
 from app.journal import waiting as waiting_mod
-from app.services import eps_roster
+from app.services import admin_attest, eps_roster
 from app.services.audit import audit_read
 from app.services.cdr1_client import build_client
 
@@ -132,7 +132,8 @@ def select():
     # #575 (#212 re-home): an admin's directory listing sees every patient
     # (org-scope override) — break-glass. Require a session attestation reason
     # before listing; render the attest form until it's provided.
-    reason = (session.get("admin_read_reason") or "").strip() if is_admin else None
+    # B-10: the session reason expires (app/services/admin_attest.py).
+    reason = admin_attest.session_reason() if is_admin else None
     if is_admin and not reason:
         g._audit_event_type = "admin_override_required"
         g._audit_n_rows = 0

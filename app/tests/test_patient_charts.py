@@ -86,7 +86,10 @@ def test_admin_read_attest_then_read_ok(monkeypatch):
     fake = _FakeClient(summary=[{"code": "c", "unit": "", "count": 1}])
     monkeypatch.setattr(charts, "build_client", lambda: fake)
     c = app.test_client()
-    a = c.post("/admin-read-attest", json={"reason": "covering colleague"})
+    with c.session_transaction() as s:   # B-10: CSRF on the attestation
+        s["_csrf_token"] = "tok"
+    a = c.post("/admin-read-attest", json={"reason": "covering colleague"},
+               headers={"X-CSRF-Token": "tok"})
     assert a.status_code == 200 and a.get_json()["ok"] is True
     r = c.get("/api/v1/patient/pat-1/parameters")
     assert r.status_code == 200

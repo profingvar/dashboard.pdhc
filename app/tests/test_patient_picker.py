@@ -4,6 +4,7 @@ Covers the pure FHIR-bundle parsing and the /select route with a
 monkeypatched CDR1 client (no network). The live CDR1 read + care-delivery
 consent bypass are CDR-side (#468) and smoke-tested separately.
 """
+import time
 import sqlalchemy
 
 from app import create_app
@@ -107,6 +108,7 @@ def test_select_route_lists_and_scopes(monkeypatch):
     _c = app.test_client()
     with _c.session_transaction() as _s:
         _s["admin_read_reason"] = "unit-test attest"  # #575 break-glass
+        _s["admin_read_reason_expires_at"] = time.time() + 1800  # B-10
     r = _c.get("/select")
     assert r.status_code == 200
     html = r.get_data(as_text=True)
@@ -134,6 +136,7 @@ def test_select_route_unconfigured_banner(monkeypatch):
     _c = app.test_client()
     with _c.session_transaction() as _s:
         _s["admin_read_reason"] = "unit-test attest"  # #575 break-glass
+        _s["admin_read_reason_expires_at"] = time.time() + 1800  # B-10
     r = _c.get("/select")
     assert r.status_code == 200
     assert "CDR1_BASE_URL" in r.get_data(as_text=True)

@@ -1275,3 +1275,16 @@ Tests: test_anhoriga_panel_1104.py 4 (panel lists/empty; revoke calls eps +
 redirects; CSRF required) — positive ones proven to fail without route+template.
 Full dashboard suite 1693 pass. NOT deployed (coordinator deploys). Needs the eps
 branch anhorig-dashboard-eps-1104 live (the three care endpoints) to show data.
+
+## GDPR step 4 — DPIA blocker B-10 (admin override) — 2026-12-29
+Branch fix/gdpr-step4-dashboard-b10 (local only; not merged, not pushed, not deployed).
+- 30-minute expiry on the break-glass session attestation (ADMIN_READ_REASON_TTL_SECONDS).
+- CSRF required on POST /admin-read-attest; token in the picker, EPS and charts attest paths.
+- Fail-closed dashboard_audit write for admin-override requests (503 AUDIT_WRITE_FAILED).
+Tests: tests/test_gdpr_b10_admin_override.py 22/22 pass — (a) missing/empty/wrong
+token and no minted token rejected, forms carry the token; (b) valid form/JSON attest
+stores reason + 30 min expiry, env TTL honoured, bad TTL falls back; (c) expired,
+undated or malformed expiry rejected and cleared in charts, picker and EPS queue;
+header still works; (d) failed audit commit -> 503 on charts read, picker list,
+attest (reason not kept) and override-required; fail_closed flag works, plain read
+stays fail-open. Full suite (Python 3.12 temp venv): 1703 passed, 89 skipped.

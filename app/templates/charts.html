@@ -106,7 +106,8 @@ async function attestedFetch(url, opts) {
       if (reason && reason.trim()) {
         await fetch("{{ url_for('charts.admin_read_attest') }}", {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json",
+                     "X-CSRF-Token": {{ csrf_token()|tojson }} },
           body: JSON.stringify({ reason: reason.trim() }),
         });
         r = await fetch(url, opts);  // retry — the reason is now in the session

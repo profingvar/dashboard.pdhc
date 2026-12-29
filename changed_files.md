@@ -1081,3 +1081,17 @@ app/tests/test_journal_inc3_1093.py             # +planväljare- och order-plan-
 - app/tests/test_dashboard_fixtures_974.py — Skatteverket test number 19121212-1212 replaces 811218-9876; #974 plan tests updated to #1118 (terminal plans hidden).
 - app/tests/test_saved_design.py, test_patient_picker.py — explicit AUTH_MODE=off (default is now sso).
 - app/tests/test_qc_dashboard_hardening.py (new) — 58 tests.
+
+## 2026-12-29 — GDPR step 4, DPIA blocker B-10 (admin override)
+Branch fix/gdpr-step4-dashboard-b10 (not merged, not pushed, not deployed).
+- app/services/admin_attest.py (new) — session attestation with UTC expiry; ADMIN_READ_REASON_TTL_SECONDS (default 1800, env/config).
+- app/routes/charts.py — `/admin-read-attest` requires CSRF (400 CSRF_INVALID) and stores the expiry; `_admin_read_gate` uses the expiring session reason (header still honoured).
+- app/routes/picker.py, app/routes/eps_review.py — expiring session reason; EPS attest render passes csrf_token.
+- app/services/audit.py — `audit_read(fail_closed=...)`; admin-override rows are mandatory: failed write -> 503 AUDIT_WRITE_FAILED + attestation withdrawn. `_write_audit_row` returns bool.
+- app/services/csrf.py — docstring (attest now covered).
+- app/templates/select.html, eps_review.html — hidden csrf_token in the attest form; select.html states the 30-minute validity.
+- app/templates/charts.html — X-CSRF-Token header on the JS attest POST.
+- app/tests/test_eps_review_1044.py, test_patient_charts.py, test_qc_dashboard_hardening.py — attest POSTs send the CSRF token.
+- app/tests/test_patient_picker.py, test_picker_roster_1050.py, test_start_patient_list_1067.py — session attestations carry an expiry.
+- tests/test_gdpr_b10_admin_override.py (new) — 22 tests.
+- docs/technical.md, progress.md, changed_files.md.

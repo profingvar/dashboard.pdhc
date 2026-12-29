@@ -16,13 +16,22 @@ returning.
 mid-DB-call) are NOT logged here — we'd have no audit context, and the
 ``after_request`` path would risk a cascading commit failure. They
 remain in the gunicorn error log. 4xx (``flask.abort``) IS logged.
+
+FAIL CLOSED for admin overrides (DPIA B-10). A plain read whose audit row
+cannot be stored is still served (logged loudly). An admin-OVERRIDE request is
+not: when the route flagged ``g._audit_event_type`` as ``admin_override`` or
+``admin_override_required``, recorded an ``g._audit_admin_justification``, set
+``g._audit_fail_closed``, or was decorated ``@audit_read(fail_closed=True)``,
+a failed write replaces the response with 503 ``AUDIT_WRITE_FAILED`` and the
+session attestation is withdrawn. Clinical data is never served to a
+break-glass reader unaudited (the PDL standard of app/journal/audit.py).
 """
 from __future__ import annotations
 
 from functools import wraps
 from typing import Any
 
-from flask import current_app, g, request
+from flask import current_app, g, jsonify, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.wrappers import Response as WzResponse
 
@@ -39,26 +48,74 @@ _LIST_KEYS = ("entry", "members", "points", "events", "series", "groups",
               "cohorts", "patients")
 
 
-def audit_read(fn):
+#: Event types that mark an admin-override (break-glass) request. Their
+#: audit row is mandatory: no row, no response (B-10).
+ADMIN_OVERRIDE_EVENTS = ("admin_override", "admin_override_required")
+
+
+def audit_read(fn=None, *, fail_closed: bool = False):
     """Wrap a Flask view so each call writes one ``DashboardAudit`` row.
 
     Captures: user_guid, organization_ids snapshot, route rule, patient
     guid (when present in the URL), best-effort row count, and the
     response status. 4xx (HTTPException) is logged; 5xx pre-return is
     not (the route raised before producing audit context).
+
+    Usable as ``@audit_read`` or ``@audit_read(fail_closed=True)``. With
+    ``fail_closed`` (or an admin-override request, see the module
+    docstring) a failed audit write turns the response into a 503.
     """
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-        try:
-            response = fn(*args, **kwargs)
-        except HTTPException as exc:
-            _write_audit_row(status=exc.code or 500, n_rows=None)
-            raise
-        status = _resolve_status(response)
-        n_rows = _resolve_n_rows(response)
-        _write_audit_row(status=status, n_rows=n_rows)
-        return response
-    return wrapper
+    def decorate(view):
+        @wraps(view)
+        def wrapper(*args, **kwargs):
+            try:
+                response = view(*args, **kwargs)
+            except HTTPException as exc:
+                ok = _write_audit_row(status=exc.code or 500, n_rows=None)
+                if not ok and _must_fail_closed(fail_closed):
+                    return _audit_failed_response()
+                raise
+            status = _resolve_status(response)
+            n_rows = _resolve_n_rows(response)
+            ok = _write_audit_row(status=status, n_rows=n_rows)
+            if not ok and _must_fail_closed(fail_closed):
+                return _audit_failed_response()
+            return response
+        return wrapper
+    if fn is not None:
+        return decorate(fn)
+    return decorate
+
+
+def _must_fail_closed(fail_closed: bool) -> bool:
+    """True when this request's audit row is mandatory (B-10)."""
+    if fail_closed or getattr(g, "_audit_fail_closed", False):
+        return True
+    if getattr(g, "_audit_event_type", None) in ADMIN_OVERRIDE_EVENTS:
+        return True
+    return bool(getattr(g, "_audit_admin_justification", None))
+
+
+def _audit_failed_response():
+    """503 in place of the route's answer: the override was not logged, so
+    nothing it read is served, and the session attestation is withdrawn so
+    the next attempt starts from a fresh, logged attestation."""
+    try:
+        from app.services import admin_attest
+        admin_attest.forget()
+    except Exception:  # noqa: BLE001 - no session outside a request
+        pass
+    try:
+        current_app.logger.error(
+            "dashboard_audit write FAILED for an admin-override request; "
+            "refusing to serve (fail closed, B-10)")
+    except Exception:  # noqa: BLE001
+        pass
+    resp = jsonify(error="the access could not be logged; nothing is served",
+                   code="AUDIT_WRITE_FAILED")
+    resp.status_code = 503
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # ---------------------------------------------------------------------------
@@ -111,9 +168,10 @@ def x1_tuple(blob, route_rule: str) -> dict:
     }
 
 
-def _write_audit_row(*, status: int, n_rows: int | None) -> None:
-    """Insert a single DashboardAudit row. Never raises — a failed
-    audit write must not break the response to the caller."""
+def _write_audit_row(*, status: int, n_rows: int | None) -> bool:
+    """Insert a single DashboardAudit row. Never raises. Returns True when
+    the row was committed, False when it was not; the decorator decides
+    whether a failure is fail-open (plain read) or fail-closed (B-10)."""
     try:
         blob = getattr(g, "access_blob", None) or {}
         user_guid = _user_guid(blob)
@@ -168,6 +226,7 @@ def _write_audit_row(*, status: int, n_rows: int | None) -> None:
         )
         db.session.add(row)
         db.session.commit()
+        return True
     except Exception as exc:  # noqa: BLE001
         try:
             db.session.rollback()
@@ -177,6 +236,7 @@ def _write_audit_row(*, status: int, n_rows: int | None) -> None:
             current_app.logger.warning("dashboard_audit write failed: %s", exc)
         except Exception:
             pass
+        return False
 
 
 def _user_guid(blob: Any) -> str | None:

@@ -69,8 +69,22 @@ professional record one decision per original. Contract:
 - **CSRF**: the dashboard had no CSRF mechanism before this. `app/services/csrf.py`
   adds a per-session random token, required on both POST routes as form field
   `csrf_token` or header `X-CSRF-Token`, compared in constant time. Only these
-  routes use it; `/admin-read-attest` and `/api/v1/designs` still rely on the
-  cookie's `SameSite=Lax`.
+  routes use it, and since DPIA B-10 (2026-12-29) also `POST /admin-read-attest`;
+  `/api/v1/designs` still relies on the cookie's `SameSite=Lax`.
+- **Break-glass attestation (DPIA B-10, 2026-12-29)**: `POST /admin-read-attest`
+  requires the CSRF token (400 `CSRF_INVALID` otherwise; the picker and EPS
+  forms carry it as a hidden field, the charts JS as `X-CSRF-Token`). The
+  attested reason is stored with `admin_read_reason_expires_at` (UTC epoch) and
+  is valid for `ADMIN_READ_REASON_TTL_SECONDS` (env/config, default 1800 = 30
+  min; `app/services/admin_attest.py`). The picker, charts and EPS queue treat an
+  expired or undated reason as absent, remove it, and ask again (428 / attest
+  form). A per-request `X-Admin-Read-Reason` header still works for API callers.
+  Audit is fail-closed for admin overrides (`app/services/audit.py`): if the
+  `dashboard_audit` row of a request flagged `admin_override` /
+  `admin_override_required`, carrying an admin justification, or decorated
+  `@audit_read(fail_closed=True)` cannot be committed, the response is replaced
+  by 503 `AUDIT_WRITE_FAILED` and the session attestation is withdrawn. Plain
+  reads stay fail-open as before.
 - **Two steps**: `POST …/bekrafta` validates the form and renders what will be
   sent (nothing goes to cdr1); `POST …/beslut` requires `confirmed=ja`,
   re-reads the item from cdr1, re-validates and sends. Reject needs a reason at

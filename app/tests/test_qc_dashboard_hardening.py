@@ -233,15 +233,21 @@ def _admin_app():
 @pytest.mark.parametrize("target", EVIL)
 def test_admin_read_attest_offsite_next_is_not_followed(target):
     c = _admin_app().test_client()
-    r = c.post("/admin-read-attest", data={"reason": "test", "next": target})
+    with c.session_transaction() as s:   # B-10: CSRF on the attestation
+        s["_csrf_token"] = "tok"
+    r = c.post("/admin-read-attest", data={"reason": "test", "next": target,
+                                           "csrf_token": "tok"})
     assert r.status_code == 200 and r.get_json()["ok"] is True
     assert "Location" not in r.headers
 
 
 def test_admin_read_attest_relative_next_is_followed():
     c = _admin_app().test_client()
+    with c.session_transaction() as s:   # B-10: CSRF on the attestation
+        s["_csrf_token"] = "tok"
     r = c.post("/admin-read-attest", data={"reason": "test",
-                                           "next": "/eps-granskning"})
+                                           "next": "/eps-granskning",
+                                           "csrf_token": "tok"})
     assert r.status_code == 302
     assert r.headers["Location"].endswith("/eps-granskning")
 

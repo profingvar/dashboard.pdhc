@@ -12,6 +12,8 @@ Synthetic data only; no personnummer anywhere here.
 """
 from __future__ import annotations
 
+import time
+
 import json
 import re
 import uuid
@@ -413,6 +415,7 @@ def test_su_attests_first_and_then_gets_the_break_glass_list_unmarked(c, up):
     assert "Break-glass access" in html and 'class="prow' not in html
     with c.session_transaction() as s:
         s["admin_read_reason"] = "felsökning"
+        s["admin_read_reason_expires_at"] = time.time() + 1800  # B-10
     html = _page(c)
     assert set(_rows(html)) == {P_NONAME_B, P_ZED, P_NONAME_A}
     assert 'data-waiting="ja"' not in html and "waiting-unknown" not in html

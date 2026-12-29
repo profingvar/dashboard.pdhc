@@ -547,8 +547,11 @@ def test_an_admin_must_attest_before_the_queue_is_read(app, c, up):
     assert r.status_code == 428
     assert 'id="rv-attest"' in html and ANSWER_1 not in html
     assert up.cdr_gets == []
+    # B-10: the attest form carries the session's CSRF token.
+    tok = re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
     r = c.post("/admin-read-attest", data={"reason": "Kontroll av kön",
-                                            "next": "/eps-granskning"})
+                                            "next": "/eps-granskning",
+                                            "csrf_token": tok})
     assert r.status_code == 302
     r = c.get("/eps-granskning")
     assert r.status_code == 200 and ANSWER_1 in r.get_data(as_text=True)

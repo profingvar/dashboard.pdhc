@@ -14,10 +14,12 @@ clinical paths in app.auth):
 from __future__ import annotations
 
 from flask import (Blueprint, current_app, g, jsonify, redirect,
-                   render_template, request, session)
+                   render_template, request)
 
 from app.auth import org_guids_for
+from app.services import admin_attest
 from app.services.audit import audit_read
+from app.services.csrf import csrf_valid
 from app.services.cdr1_client import build_client
 from app.services.ips_client import (
     is_configured as sparr_is_configured,
@@ -73,10 +75,12 @@ def _admin_read_gate(is_admin):
     if not is_admin:
         return None, None
     # Attest once per session: the reason is set via POST /admin-read-attest
-    # (from the picker form or the charts JS prompt) and kept in the session.
-    # A per-request X-Admin-Read-Reason header is also honoured.
-    reason = (request.headers.get("X-Admin-Read-Reason")
-              or session.get("admin_read_reason") or "").strip()
+    # (from the picker form or the charts JS prompt) and kept in the session
+    # for ADMIN_READ_REASON_TTL_SECONDS (B-10: 30 min by default; an expired
+    # reason is removed and must be attested again). A per-request
+    # X-Admin-Read-Reason header is also honoured (API callers).
+    reason = (request.headers.get("X-Admin-Read-Reason") or "").strip() \
+        or admin_attest.session_reason()
     if not reason:
         g._audit_event_type = "admin_override_required"
         return None, (jsonify(
@@ -91,18 +95,29 @@ def _admin_read_gate(is_admin):
 @audit_read
 def admin_read_attest():
     """Record the operator's break-glass attestation reason for this session
-    (#575). Admin-override reads then carry it until logout/session end."""
+    (#575). Admin-override reads then carry it for
+    ADMIN_READ_REASON_TTL_SECONDS (B-10, default 30 minutes).
+
+    B-10: the POST needs the session's CSRF token (form field ``csrf_token``
+    or header ``X-CSRF-Token``, app/services/csrf.py); without it the
+    attestation is refused with 400 and nothing is stored. The audit row for
+    a stored attestation is fail-closed (app/services/audit.py): if it cannot
+    be written the attestation is withdrawn and the answer is 503."""
     _, is_admin = _scope()
     g._audit_n_rows = 0
     if not is_admin:
         return jsonify(error="not an admin operator"), 403
+    if not csrf_valid():
+        g._audit_payload_snapshot = {"outcome": "csrf_refused"}
+        return jsonify(error="missing or invalid CSRF token",
+                       code="CSRF_INVALID"), 400
     reason = ""
     if request.is_json:
         reason = ((request.get_json(silent=True) or {}).get("reason") or "").strip()
     reason = reason or (request.form.get("reason") or "").strip()
     if not reason:
         return jsonify(error="reason is required"), 400
-    session["admin_read_reason"] = reason
+    admin_attest.remember(reason)
     g._audit_event_type = "admin_override"
     g._audit_admin_justification = reason
     # DEBT-38: same-origin relative paths only (no open redirect).

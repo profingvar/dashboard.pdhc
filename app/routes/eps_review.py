@@ -59,7 +59,7 @@ from datetime import datetime, timezone
 
 from flask import (
     Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request,
-    session, url_for,
+    url_for,
 )
 
 from app.auth import org_guids_for
@@ -340,7 +340,8 @@ def _admin_attest_needed() -> bool:
     (the picker, the charts); the same holds here. Sets the audit fields."""
     if not getattr(g.current_user, "is_admin", False):
         return False
-    reason = (session.get("admin_read_reason") or "").strip()
+    from app.services import admin_attest
+    reason = admin_attest.session_reason()   # B-10: expires, then re-attest
     if not reason:
         return True
     g._audit_admin_justification = reason
@@ -434,6 +435,7 @@ def _render_queue(*, status: int = 200, form_error: str | None = None,
     if _admin_attest_needed():
         _audit(audit_event, outcome="admin_attest_required", **audit_payload)
         return render_template("eps_review.html", attest_required=True,
+                               csrf_token=csrf_token(),
                                problem=None, groups=[], total=None,
                                card_problem=None, card_groups=[],
                                form_error=None, eps_nav_count=""), 428

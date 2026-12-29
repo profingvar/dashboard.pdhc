@@ -27,6 +27,7 @@
      besluta, om du inte också är affilierad till patientens vårdenhet.</p>
   <form method="post" class="rv-form" action="{{ url_for('charts.admin_read_attest') }}">
     <input type="hidden" name="next" value="{{ url_for('eps_review.queue') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="rv-attest-reason">Skäl</label>
     <textarea id="rv-attest-reason" name="reason" rows="3" required></textarea>
     <button type="submit" class="rv-btn">Intyga och fortsätt</button>

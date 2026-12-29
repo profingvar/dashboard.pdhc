@@ -8,9 +8,11 @@
   <p style="color:var(--text-muted);">
     You are an administrator. Listing patients outside your own care unit is an
     access override that is logged. State the reason for this access to continue.
+    The attestation is valid for 30 minutes.
   </p>
   <form method="post" action="{{ url_for('charts.admin_read_attest') }}">
     <input type="hidden" name="next" value="{{ url_for('picker.select') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea name="reason" rows="3" required
               placeholder="Reason for accessing records outside your care unit…"
               style="width:100%;box-sizing:border-box;padding:.4rem .6rem;"></textarea>

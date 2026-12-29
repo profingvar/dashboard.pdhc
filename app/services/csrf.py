@@ -7,8 +7,8 @@ EPS review routes record a clinical decision in a professional's name, so they
 get a real one: a random per-session token, sent back as the hidden form field
 `csrf_token` (or the header `X-CSRF-Token`), compared in constant time.
 
-Used by `app/routes/eps_review.py` only. The older POST routes
-(`/admin-read-attest`, `/api/v1/designs`) are unchanged.
+Used by `app/routes/eps_review.py`, the journal, invite and inbox routes, and
+(DPIA B-10) `POST /admin-read-attest`. `/api/v1/designs` is unchanged.
 """
 from __future__ import annotations
 
