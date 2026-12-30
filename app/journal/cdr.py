@@ -4,7 +4,8 @@ TWO KEYS, so a leaked read key can never write (plan step 3):
 
   WRITES  cdr's journal door (cdr.pdhc/cdr_app/app/api/record_write.py,
           #1054; dashboard is its second writer since #1064 step 1) —
-          Encounter and ClinicalImpression only, with
+          Encounter, ClinicalImpression and (T-0014) the
+          Clinical Note, an Observation, with
           X-Source-Service: dashboard.pdhc + DASHBOARD_JOURNAL_WRITE_KEY:
 
     POST {CDR1_BASE_URL}/api/v1/record/fhir/<Type>          -> 201, version 1
@@ -49,6 +50,8 @@ READ_KEY_CONFIG = "DASHBOARD_PDHC_SERVICE_KEY"
 WRITE_KEY_CONFIG = "DASHBOARD_JOURNAL_WRITE_KEY"
 BASE_CONFIG = "CDR1_BASE_URL"
 TYPES = ("Encounter", "ClinicalImpression")
+#: T-0014: plus the spontaneous Clinical Note, which is an Observation.
+WRITE_TYPES = TYPES + ("Observation",)
 TIMEOUT = 15.0
 
 
@@ -146,7 +149,8 @@ def _issue_text(r) -> str:
 def history(resource_type: str, guid: str, *, operator: str, session_id: Optional[str] = None,
             break_glass_reason: Optional[str] = None) -> list[dict]:
     """Every version of one post, OLDEST FIRST. [] when cdr has none (404)."""
-    assert resource_type in TYPES
+    if resource_type not in TYPES:
+        raise ValueError(f"not a journal type: {resource_type}")
     base, key = _config()
     h = _headers(key, operator, session_id)
     if break_glass_reason:
@@ -180,12 +184,14 @@ def history(resource_type: str, guid: str, *, operator: str, session_id: Optiona
 
 def _write(method: str, resource_type: str, body: dict, *, guid: Optional[str],
            if_match: Optional[str], operator: str, role: str, patient_unit: str,
-           session_id: Optional[str]) -> Written:
-    assert resource_type in TYPES
+           session_id: Optional[str], author_unit: Optional[str] = None) -> Written:
+    """`author_unit`: the performer's unit when it is not the patient's."""
+    if resource_type not in WRITE_TYPES:
+        raise ValueError(f"not a writable type: {resource_type}")
     base, key = _config(write=True)
     h = _headers(key, operator, session_id)
     h.update({"Content-Type": "application/fhir+json", "X-Patient-Org-Guid": patient_unit,
-              "X-Org-Guid": patient_unit, "X-Operator-User-Role": role,
+              "X-Org-Guid": author_unit or patient_unit, "X-Operator-User-Role": role,
               "X-Request-Id": str(uuid.uuid4())})
     url = f"{base}/api/v1/record/fhir/{resource_type}"
     if guid:

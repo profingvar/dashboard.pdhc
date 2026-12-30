@@ -30,7 +30,7 @@ andra faktor och görs av beställaren eller en läkare vid enheten.</p>
   {% for r in wl.rows %}
   <tr class="{% if r.limit.outside or r.limit.undetermined %}bad{% endif %}" id="task-{{ r.guid }}">
     <td><a href="{{ url_for('journal.patient_page', patient_guid=r.patient_guid) }}">{{ r.patient_name }}</a></td>
-    <td>{{ r.term }} <span class="val">{{ r.value }}</span></td>
+    <td>{% if r.note %}{% with n = r.note %}{% include "journal/_clinical_note.html" %}{% endwith %}{% else %}{{ r.term }} <span class="val">{{ r.value }}</span>{% endif %}</td>
     <td>{% if r.limit.outside %}<span class="badge bad">Avvikande</span> {% endif %}{{ r.limit.text }}
         {% if r.limit.range %}<br><span class="muted">gräns {{ r.limit.range }}{% if r.limit.source %} ({{ r.limit.source }}{% if r.limit.plan %}, {{ r.limit.plan }}{% endif %}){% endif %}</span>{% endif %}</td>
     <td>{{ r.effective or r.authored }}<br><span class="muted">inkom {{ r.authored }}</span></td>

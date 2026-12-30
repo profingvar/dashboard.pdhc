@@ -20,7 +20,7 @@ main { max-width: 1600px; }
      summary, then events. The shared card (_patientkort)
      is not changed: its two halves are lifted into this grid with
      display:contents, so .pk-side and .pk-main become grid items here. */
-  grid-template-areas: "side" "plan" "eps" "events";
+  grid-template-areas: "side" "plan" "eps" "events" "notes";
 }
 .dash-pk-host, .dash-pk-host > [data-role="body"], .dash-pk-host .pk { display: contents; }
 .dash-pk-host > .dash-status { grid-area: side; }
@@ -28,6 +28,7 @@ main { max-width: 1600px; }
 .dash-pk-host .pk-main { grid-area: eps; align-self: start; min-width: 0; }
 .dash-plan   { grid-area: plan; }
 .dash-events { grid-area: events; }
+.dash-notes  { grid-area: notes; }
 .ev-series { margin-top: 0.75rem; min-width: 0; }
 .ev-series h3 { margin: 0 0 0.4rem; font-size: 1rem; }
 
@@ -36,7 +37,7 @@ main { max-width: 1600px; }
     grid-template-columns: minmax(17rem, 24rem) minmax(0, 1fr);
     /* Operator 2026-12-02 (correction): the EPS summary is as wide as the
        patient card and sits beside Händelser, which is as wide as Plan. */
-    grid-template-areas: "side plan" "eps events";
+    grid-template-areas: "side plan" "eps events" "notes notes";
   }
   .dash-plan { align-self: stretch; }
 }
@@ -345,3 +346,20 @@ summary.rv-btn::-webkit-details-marker { display: none; }
 .metro-untimed { margin: 0.5rem 0 0; padding-left: 1rem; color: var(--text-muted); font-size: 0.85rem; }
 .plan-details { margin-top: 0.8rem; }
 .plan-details > summary { cursor: pointer; color: var(--text-muted); font-size: 0.88rem; padding: 0.4rem 0; }
+
+/* ---- Clinical Note (T-0014) --------------------------------------------- */
+.cn-add summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.cn-add form { display: grid; gap: 0.6rem; max-width: 46rem; margin-bottom: 0.8rem; }
+.cn-add label { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--text-muted); }
+.cn-add input, .cn-add select, .cn-add textarea {
+  font: inherit; font-size: 1rem; min-height: 44px; padding: 0.4rem 0.5rem; width: 100%; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--card-bg); color: var(--text);
+}
+.cn-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.cn-row .is-over { color: var(--danger); font-weight: 700; }
+.cn-list { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.cn-item { padding: 0.7rem 0; border-top: 1px solid var(--border); }
+.cn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; }
+.cn-head strong { overflow-wrap: anywhere; }
+.cn-badge { border: 1px solid var(--border); border-radius: 4px; padding: 0 0.4rem; font-size: 0.78rem; }
+.cn-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; margin: 0.3rem 0; }

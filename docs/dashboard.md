@@ -35,6 +35,8 @@ Code map:
 | `GET /dashboard/patients/<guid>/concepts` | event filter bar | cdr1, plan (names) |
 | `GET /dashboard/patients/<guid>/series/<code>` | time series (`?format=csv` for export, `?from=&to=` for a zoom window) | cdr1, ips (spärr), plan (name), request (limits) |
 | `GET /dashboard/patients/<guid>/events` | event list (`cursor`, `limit` ≤ 500, `code`, `from`, `to`, `transaction`, `outside=1`) | cdr1, ips (spärr), plan (names), request (limits, CarePlan start) |
+| `GET /dashboard/patients/<guid>/clinical-notes` | Clinical Note list and the patient's ongoing CarePlans (`cursor`) | cdr1, ips (spärr), request (CarePlans) |
+| `POST /dashboard/patients/<guid>/clinical-notes` | write a spontaneous Clinical Note (see `technical.md`, Clinical Note) | eps (care unit), ips (spärr), request (CarePlan), cdr1 (write) |
 | `GET /dashboard/events/<observation_guid>` | event detail | cdr1, ips (spärr), plan (PlanDefinition), request (limits) |
 
 Every per-patient route is wrapped by `dashboard_patient_read`
@@ -42,6 +44,10 @@ Every per-patient route is wrapped by `dashboard_patient_read`
 `assert_patient_open`. The event detail route has no patient guid in its URL,
 so it fetches first (scoped to the caller's organisations) and then gates on
 the observation's own patient (`dashboard.py:1003`).
+
+The two Clinical Note routes pass `any_professional=True`, which removes ONLY
+the physician/nurse requirement (`wrong_role`). Every other check above still
+applies (T-0014, operator decision 2026-12-30).
 
 Refusals are named: `no_basis`, `wrong_role`, `no_care_unit`,
 `other_organisation`, `unassigned_patient`, `undetermined` (503 — an

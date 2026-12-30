@@ -115,6 +115,34 @@
     </div>
   </section>
 
+  {# T-0014: Clinical Note. Filled by clinical_notes.js with textContent only. #}
+  <section class="dash-panel dash-notes" id="panel-notes" aria-labelledby="notes-heading">
+    <h2 id="notes-heading">Clinical Note</h2>
+    <details class="cn-add" data-role="cn-add" hidden>
+      <summary>Add Clinical Note</summary>
+      <form data-role="cn-form" method="post" action="{{ url_for('clinical_notes.create_note', guid=patient_guid) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="note_id" value="">
+        <label>Vårdplan
+          <select name="care_plan_guid" data-role="cn-plan" required></select></label>
+        <label>Rubrik
+          <input type="text" name="note_header" maxlength="120" required value="Clinical Note"></label>
+        <label>Text
+          <textarea name="text" rows="6" required aria-describedby="cn-count"></textarea></label>
+        <div class="cn-row">
+          <span id="cn-count" data-role="cn-count">0 / 1024</span>
+          <button type="submit" class="dash-toggle" data-role="cn-save" disabled>Spara</button>
+        </div>
+      </form>
+    </details>
+    <div class="dash-note" data-role="cn-message" role="status"></div>
+    <div class="dash-status" data-role="status" role="status">Hämtar Clinical Notes…</div>
+    <div data-role="body" hidden>
+      <div class="dash-banners" data-role="cn-banners"></div>
+      <ul class="cn-list" data-role="cn-list"></ul>
+      <button type="button" class="dash-toggle" data-role="cn-more" hidden>Visa äldre</button>
+    </div>
+  </section>
 
 </div>
 {% endblock %}
@@ -123,4 +151,5 @@
 <script src="{{ url_for('static', filename='vendor/chartjs-plugin-zoom.umd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/capability.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/clinical_notes.js') }}"></script>
 {% endblock %}

@@ -1,0 +1,8 @@
+{# One Clinical Note in a vidimering row (T-0014). `n` = the task snapshot's `note`.
+   Free text from outside: autoescaped, never |safe. #}
+<div class="cnote"><span class="muted">Clinical Note</span>
+  {% if n.origin == 'scheduled' %}<span class="badge">Scheduled</span>{% elif n.origin == 'spontaneous' %}<span class="badge">Spontaneous</span>{% endif %}
+  <strong class="cnote-h">{{ n.header }}</strong>
+  <div class="cnote-text">{{ n.text }}</div>
+  <div class="muted">{{ n.author or 'författare ej angiven' }} · {% if n.care_plan_guid %}vårdplan <code title="{{ n.care_plan_guid }}">{{ n.care_plan_guid[:8] }}</code>{% else %}ingen vårdplan angiven{% endif %}</div>
+</div>

@@ -1095,3 +1095,16 @@ Branch fix/gdpr-step4-dashboard-b10 (not merged, not pushed, not deployed).
 - app/tests/test_patient_picker.py, test_picker_roster_1050.py, test_start_patient_list_1067.py — session attestations carry an expiry.
 - tests/test_gdpr_b10_admin_override.py (new) — 22 tests.
 - docs/technical.md, progress.md, changed_files.md.
+
+## 2026-12-30 — T-0014 Clinical Note v1.0
+Branch feat/t-0014-clinical-note (not merged, not pushed, not deployed).
+- app/services/clinical_note.py (new) — shape, validation, recognition by concept GUID.
+- app/routes/clinical_notes.py (new) — GET list / POST spontaneous note, metadata-only audit.
+- app/static/js/clinical_notes.js (new), app/templates/journal/_clinical_note.html (new).
+- app/__init__.py — blueprint registered; noqa S105 on the dev-only key.
+- app/dashboard/access.py — `any_professional` drops only the physician/nurse requirement.
+- app/journal/cdr.py — Observation writable, `author_unit`; asserts are ValueErrors.
+- app/vidimering/sync.py, service.py — every Clinical Note gets a task, patient-written too.
+- app/templates/dashboard.html, journal/patient.html, journal/vidimering.html; app/static/css/dashboard.css, journal.css.
+- app/tests/test_clinical_note_t0014.py (new) — 62 tests.
+- docs/dashboard.md, docs/technical.md, docs/user_manual.md, progress.md, changed_files.md.

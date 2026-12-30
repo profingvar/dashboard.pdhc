@@ -160,7 +160,7 @@
       <tbody>
       {% for v in vidimering.tasks %}{% set t = v.task %}
       <tr class="{% if t.status == 'requested' and (v.limit.outside or v.limit.undetermined) %}bad{% elif t.status != 'requested' %}old{% endif %}">
-        <td>{{ v.term }} <span class="val">{{ v.value }}</span><br><code class="muted">{{ t.focus_ref }}</code></td>
+        <td>{% if v.note %}{% with n = v.note %}{% include "journal/_clinical_note.html" %}{% endwith %}{% else %}{{ v.term }} <span class="val">{{ v.value }}</span><br>{% endif %}<code class="muted">{{ t.focus_ref }}</code></td>
         <td>{{ t.focus_version }}{% if t.focus_version > 1 %} <span class="badge">korrigerat svar</span>{% endif %}</td>
         <td>{{ v.limit.text }}{% if v.limit.range %}<br><span class="muted">gräns {{ v.limit.range }}</span>{% endif %}</td>
         <td>{{ v.authored }}</td>

@@ -43,7 +43,7 @@ def _enforce_boot_guards(app) -> None:
     with TESTING=True (config or environment)."""
     if _is_dev_or_test(app):
         if not app.config.get("SECRET_KEY"):
-            app.config["SECRET_KEY"] = "dev"  # dev/test only, never prod
+            app.config["SECRET_KEY"] = "dev"  # noqa: S105 - dev/test only, never prod
         return
     problems = []
     if (app.config.get("AUTH_MODE") or "").strip().lower() != "sso":
@@ -291,6 +291,9 @@ def create_app(config=None):
     app.register_blueprint(picker_bp)
     app.register_blueprint(charts_bp)
     app.register_blueprint(dashboard_bp)
+    # T-0014 — Clinical Note: the list and the spontaneous note form.
+    from app.routes.clinical_notes import bp as clinical_notes_bp
+    app.register_blueprint(clinical_notes_bp)
     # #1044 — the queue "EPS att granska" (patient-reported EPS answers).
     from app.routes.eps_review import bp as eps_review_bp
     app.register_blueprint(eps_review_bp)

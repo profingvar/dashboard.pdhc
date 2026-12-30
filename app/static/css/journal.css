@@ -116,3 +116,7 @@
 .journal-page .empty-state { border: 1px dashed var(--border); border-radius: 8px; padding: 16px; margin: 10px 0;
   text-align: center; background: var(--j-soft); }
 .journal-page .empty-state p { margin: 4px 0; }
+
+/* T-0014: a Clinical Note in a vidimering row */
+.journal-page .cnote-h { display: block; overflow-wrap: anywhere; }
+.journal-page .cnote-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 60ch; margin: 2px 0; }

@@ -215,8 +215,14 @@ def sparr_state(patient_guid: str) -> SparrState:
     return SparrState(checked=True, blocks=blocks)
 
 
-def assert_patient_open(patient_guid: str, patient_org_guids=None) -> AccessDecision:
+def assert_patient_open(patient_guid: str, patient_org_guids=None, *,
+                        any_professional: bool = False) -> AccessDecision:
     """May this caller OPEN this patient? Raises PatientAccessRefused if not.
+
+    `any_professional` (T-0014, operator 2026-12-30) drops ONLY the treating-
+    role requirement: Clinical Notes are open to every professional who may read
+    the patient, as /patient/<guid>/charts already is. The care relationship and
+    the organisation check below still apply.
 
     `patient_org_guids` is injected rather than fetched, so the organisation
     comparison is testable and so this module does not grow a second patient
@@ -257,7 +263,7 @@ def assert_patient_open(patient_guid: str, patient_org_guids=None) -> AccessDeci
         return AccessDecision("secondary-use", patient_guid, caller_orgs,
                               unrestricted)
 
-    if not _has_care_role():
+    if not any_professional and not _has_care_role():
         raise PatientAccessRefused(
             "wrong_role",
             "a care-basis read needs a treating clinical role (physician or "
@@ -378,8 +384,9 @@ def refusal_response(exc: PatientAccessRefused):
     return jsonify({"error": exc.code, "message": exc.reason}), exc.status
 
 
-def dashboard_patient_read(org_lookup=None):
-    """Decorator for a per-patient dashboard route.
+def dashboard_patient_read(org_lookup=None, *, any_professional: bool = False):
+    """Decorator for a per-patient dashboard route. `any_professional`: see
+    `assert_patient_open`.
 
     Order matters: `audit_read` is OUTERMOST so that a refusal is logged too.
     A denied read is PDL-relevant — ips audits its own denials for the same
@@ -391,7 +398,8 @@ def dashboard_patient_read(org_lookup=None):
             patient_guid = kwargs.get("guid") or kwargs.get("patient_guid")
             try:
                 orgs = org_lookup(patient_guid) if org_lookup else None
-                decision = assert_patient_open(patient_guid, orgs)
+                decision = assert_patient_open(
+                    patient_guid, orgs, any_professional=any_professional)
             except PatientAccessRefused as exc:
                 g._audit_payload_snapshot = {
                     **(getattr(g, "_audit_payload_snapshot", None) or {}),

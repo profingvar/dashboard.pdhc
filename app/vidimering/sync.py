@@ -18,7 +18,9 @@ Per Observation event, the VERSION it names is read (vread) and:
 
 Skipped and counted: patient-generated observations (data_origin
 `patient_generated` — those are reviewed by care through #1044, not
-vidimerad; plan §3).
+vidimerad; plan §3). EXCEPT a Clinical Note (T-0014, operator 2026-12-30):
+every note is vidimerad, whoever wrote it, ordered or not, also one from the
+patient app. A spontaneous note has no orderer, so it goes to the unit's list.
 
 WHO OWNS THE TASK (D6), and where each comes from:
 
@@ -31,6 +33,9 @@ WHO OWNS THE TASK (D6), and where each comes from:
   unit_guid        the patient's care unit at order time: the event's
                    `patient_org_guid` (observation.patient_org_guid, #809) —
                    never `org_guid`, which is the PERFORMER (#768)
+
+A Clinical Note whose event names no unit takes the unit of the patient's
+latest task, so that it reaches a list instead of being unrouted.
 
 A value missing on a correction is taken from the result's earlier task (a
 correction does not change who ordered it or where).
@@ -50,6 +55,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from app.journal.models import (TASK_OBSERVATION_STATUSES, JournalTask, VidimeringCursor, db)
+from app.services import clinical_note
 from app.vidimering import feed
 
 FEED = "cdr1"
@@ -96,7 +102,8 @@ def head_seq() -> int:
 
 
 def initialise(how: str) -> VidimeringCursor:
-    assert how in ("from_start", "at_head")
+    if how not in ("from_start", "at_head"):
+        raise ValueError(f"unknown start: {how}")
     if cursor() is not None:
         raise ValueError("the vidimering cursor is already initialised")
     seq = 0 if how == "from_start" else head_seq()
@@ -135,6 +142,15 @@ def snapshot(res: dict) -> dict:
         text = str(res.get("valueString"))[:200]
     elif isinstance(res.get("valueCodeableConcept"), dict):
         text = _text(res["valueCodeableConcept"])[:200]
+    note = clinical_note.describe(res)
+    if note is not None:
+        # `term` and `text` stay short and generic: they also reach the Task
+        # API and the decision form. The note itself is under `note`.
+        return {"term": clinical_note.CONCEPT_NAME, "value": None, "unit": None,
+                "text": text, "effective": res.get("effectiveDateTime") or res.get("issued"),
+                "note": {"header": note["header"], "text": str(res.get("valueString") or ""),
+                         "origin": note["origin"], "care_plan_guid": note["care_plan_guid"],
+                         "author": (note["author"] or {}).get("display")}}
     return {"term": _text(res.get("code"))[:200] or "okänd term",
             "value": value if isinstance(value, (int, float)) and not isinstance(value, bool)
             else None,
@@ -182,10 +198,11 @@ def _process(ev: dict, out: SyncResult) -> None:
     if ev.get("resource_type") != "Observation" or not oid or version < 1:
         out.skip("not_an_observation")
         return
-    if ev.get("data_origin") == "patient_generated":
+    res = feed.vread(oid, version)
+    is_note = clinical_note.is_clinical_note(res)
+    if ev.get("data_origin") == "patient_generated" and not is_note:
         out.skip("patient_generated")
         return
-    res = feed.vread(oid, version)
     if res is None:
         out.skip("version_not_in_cdr1")
         return
@@ -205,6 +222,11 @@ def _process(ev: dict, out: SyncResult) -> None:
         unit = ev.get("patient_org_guid") or (earlier.unit_guid if earlier else None)
         patient = str(ev.get("patient_guid") or
                       str((res.get("subject") or {}).get("reference") or "").split("/")[-1])
+        if is_note and not unit:
+            known = (JournalTask.query.filter(JournalTask.patient_guid == patient,
+                                              JournalTask.unit_guid.isnot(None))
+                     .order_by(JournalTask.authored_on.desc()).first())
+            unit = known.unit_guid if known else None
         t = JournalTask(
             status="requested", focus_id=oid, focus_version=version, focus_ref=ref,
             observation_status=status, patient_guid=patient,

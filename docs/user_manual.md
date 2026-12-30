@@ -333,6 +333,26 @@ och sjuksköterskor. Du kan själv välja inkorgen som startsida med knappen
 **Använd inkorgen som startsida** på inkorgssidan (och ångra med **Sluta
 använda inkorgen som startsida**); valet loggas.
 
+## 7e. Clinical Note (T-0014)
+
+Patientvyn har en egen lista, **Clinical Note**, med patientens fria
+textanteckningar: rubrik, hela texten, författare och enhet, vårdplan, tid och
+märket **Scheduled** (beställd i en vårdplan) eller **Spontaneous** (skriven
+utan beställning).
+
+**Skriva en anteckning.** Välj **Add Clinical Note**. Välj en av patientens
+pågående vårdplaner (finns bara en är den redan vald), ändra rubriken vid behov
+(högst 120 tecken) och skriv texten (högst 1024 tecken; räknaren visar hur
+många du använt). Utan pågående vårdplan går det inte att spara. All
+vårdpersonal som får läsa patientens uppgifter kan skriva. Den som bara har
+analysbehörighet kan läsa men inte skriva. Administratörer måste först ange
+skäl för åtkomsten.
+
+**Vidimering.** Varje Clinical Note blir en uppgift i vidimeringslistan, också
+de som patienten skrivit. En beställd anteckning går till beställaren, en
+spontan till enhetens lista. Loggen visar att en anteckning skrevs och hur lång
+den var, aldrig rubriken eller texten.
+
 ## 8. Getting help
 - Runtime logs: `results/<timestamp>_results/app.log` (local) or
   `shared/logs/gunicorn.*.log` (server).

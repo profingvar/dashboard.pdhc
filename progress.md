@@ -1288,3 +1288,10 @@ undated or malformed expiry rejected and cleared in charts, picker and EPS queue
 header still works; (d) failed audit commit -> 503 on charts read, picker list,
 attest (reason not kept) and override-required; fail_closed flag works, plain read
 stays fail-open. Full suite (Python 3.12 temp venv): 1703 passed, 89 skipped.
+
+## 2026-12-30 — T-0014 Clinical Note v1.0
+Clinical Note list and "Add Clinical Note" on the patient view; every note (scheduled,
+spontaneous, patient-written) gets a vidimering task. Live writes need cdr1 with T-0013.
+Tests: app/tests/test_clinical_note_t0014.py 62/62 pass (access, CSRF, spärr, shape,
+limits, CarePlan, cdr1 failures, audit without free text, list, escaping, vidimering).
+Full suite (temp venv): 1765 passed, 89 skipped.

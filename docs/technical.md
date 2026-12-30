@@ -497,6 +497,24 @@ row: until then every journal page and API answers 503 `journal_dormant` and
 The FHIR canonical URLs stay `https://record.pdhc.se/fhir/...` (B3: names,
 not addresses). Plan: `plans/journal_to_dashboard/plan.md`.
 
+## Clinical Note (T-0014, 2026-12-30)
+
+An Observation with free text (`valueString`, 1..1024 characters after
+trimming), a header (1..120, default `Clinical Note`) and a CarePlan.
+
+| | |
+|---|---|
+| code | `app/services/clinical_note.py` (shape, validation, recognition), `app/routes/clinical_notes.py`, `static/js/clinical_notes.js`, `templates/journal/_clinical_note.html` |
+| recognised by | the concept GUID `00000000-0000-4000-8000-00000000c101` in `code.coding`, nothing else. LOINC `34109-9` ("Note") is sent too, but is a general code |
+| who may write | any professional who may read the patient: care basis + patient in the caller's organisations + spärr (fail closed) + CSRF. No role requirement. Secondary use reads only; an SU needs an attested reason (428) |
+| CarePlan | mandatory, re-read from request.pdhc on save, must be ongoing and the patient's; stored as `basedOn: CarePlan/<guid>` |
+| write | cdr1 `POST /api/v1/record/fhir/Observation` with `DASHBOARD_JOURNAL_WRITE_KEY`. Needs a cdr1 with T-0013; an older one refuses, shown as `cdr_refused` |
+| log | `dashboard_audit`: `clinical_note_attempt` before the write (no row, no write), then `clinical_note_create` or `clinical_note_refused`. Guids and lengths only, never text or header |
+| vidimering | every note gets a task: scheduled or spontaneous, with or without a ServiceRequest, and also when `data_origin` is `patient_generated` (the one exception to that skip: such notes bypass cdr1's review queue). No orderer = the unit's list. Needs the journal cutover, like all vidimering |
+
+The note's full text is copied into `journal_task.snapshot` so that it can be
+read before it is vidimerad; `term` stays the generic "Clinical Note".
+
 ## Vårdplansnotering, funktionsadresser och inkorg (#1065, 2026-11-30)
 
 Plan: `plans/journal_to_dashboard/plan.md` §8 (C1–C7 approved).

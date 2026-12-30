@@ -251,6 +251,7 @@ def _row(t: JournalTask, names: dict, my_units: dict, blob) -> dict:
         "task": t, "guid": t.guid, "patient_guid": t.patient_guid,
         "patient_name": names.get(t.patient_guid.lower()) or "namn okänt",
         "term": snap.get("term") or "okänd term", "value": _value_text(snap),
+        "note": snap.get("note"),                            # T-0014
         "effective": sv_time(snap.get("effective")), "authored": sv_time(t.authored_on),
         "version": t.focus_version, "corrected": t.focus_version > 1,
         "observation_status": t.observation_status,
@@ -369,6 +370,7 @@ def for_patient(patient: str, actor: Actor) -> dict:
             if t.vidimering_event_guid else None
         out["tasks"].append({"task": t, "value": _value_text(t.snapshot or {}),
                              "term": (t.snapshot or {}).get("term") or "okänd term",
+                             "note": (t.snapshot or {}).get("note"),
                              "limit": limits.describe(t), "event": ev,
                              "authored": sv_time(t.authored_on),
                              "completed": sv_time(t.completed_at),
