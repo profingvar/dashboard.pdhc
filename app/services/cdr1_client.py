@@ -23,6 +23,9 @@ for CDR2-6.
 Failure mode mirrors ``ips_client.fetch_active_blocks``: network / non-2xx
 errors log and return an empty list rather than raising, so a CDR1 blip
 degrades the picker to "no patients" with a banner rather than a 500.
+
+Signals cdr1 derived from Clinical Notes by machine (T-0023) are left out of
+every observation read here, so that no care view shows them as results.
 """
 from __future__ import annotations
 
@@ -30,6 +33,8 @@ import logging
 
 import requests
 from flask import current_app
+
+from app.services import note_extract
 
 log = logging.getLogger(__name__)
 
@@ -125,7 +130,7 @@ class Cdr1Client:
         try:
             from app.services.session_headers import outbound_session_headers
             h.update(outbound_session_headers())
-        except Exception:  # noqa: BLE001 — session headers are best-effort
+        except Exception:  # noqa: BLE001, S110 — session headers are best-effort
             pass
         return h
 
@@ -173,7 +178,7 @@ class Cdr1Client:
         if body is None:
             return []
         params = body.get("parameters")
-        return params if isinstance(params, list) else []
+        return note_extract.without_derived(params) if isinstance(params, list) else []
 
     def patient_concepts(
         self, patient_guid: str, org_guids: list[str], *, is_admin: bool = False,
@@ -196,7 +201,7 @@ class Cdr1Client:
         params = body.get("parameters")
         if not isinstance(params, list):
             raise Cdr1Unreachable("cdr1 summary carried no parameters list")
-        return params
+        return note_extract.without_derived(params)
 
     def patient_series(
         self, patient_guid: str, codes: list[str] | None,
@@ -227,7 +232,7 @@ class Cdr1Client:
         if body is None:
             return []
         pts = body.get("points")
-        return pts if isinstance(pts, list) else []
+        return note_extract.without_derived(pts) if isinstance(pts, list) else []
 
     # -- events (strict) ----------------------------------------------------
     def patient_events(
@@ -299,7 +304,8 @@ class Cdr1Client:
                 f"(body: {missing_body or 'ok'}; points: {missing_pt or 'ok'}); "
                 "deploy #983 to cdr.pdhc")
         return {
-            "points": points,
+            # A page may hold fewer rows than `limit`; the cursor is cdr1's.
+            "points": note_extract.without_derived(points),
             "next_cursor": body.get("next_cursor"),
             "truncated": bool(body.get("truncated")),
             "limit": body.get("limit", limit),
@@ -321,9 +327,10 @@ class Cdr1Client:
                 "CDR1_BASE_URL is not set, so the observation cannot be read")
         if not is_admin and not org_guids:
             return None
-        return self._get_json_strict(
+        d = self._get_json_strict(
             f"/api/v1/clinical/observation/{observation_guid}",
             org_guids, is_admin, reason=reason, allow_not_found=True)
+        return None if note_extract.is_derived_point(d) else d
 
     def _get_json_strict(
         self, path: str, org_guids: list[str], is_admin: bool, *,

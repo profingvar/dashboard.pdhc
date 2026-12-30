@@ -516,6 +516,22 @@ trimming), a header (1..120, default `Clinical Note`) and a CarePlan.
 The note's full text is copied into `journal_task.snapshot` so that it can be
 read before it is vidimerad; `term` stays the generic "Clinical Note".
 
+### Signals derived from notes (T-0023, 2026-12-30)
+
+cdr1 derives coded Observations (concepts `...c201`–`c206`, `source`
+`cdr.pdhc/note_extract`, tag `urn:pdhc:tag:derived|note-extract-v1`) from a note by
+fixed rules, for analysis in cdr2. No one in care entered or checked them.
+`app/services/note_extract.py` recognises them.
+
+- **Vidimering:** no task; counted as `derived_analytics`. A Clinical Note is
+  vidimerad even if its sender put the tag on it.
+- **Care views:** `cdr1_client` drops them from events, series, summary and
+  concepts, and answers "not found" for the detail; the nurse summary drops them
+  too. cdr1's series carries neither `source` nor tag, so the concept GUID decides
+  there. An event page may therefore hold fewer rows than `limit`.
+- **Not covered:** `observation_count` in the patient picker is counted by cdr1 and
+  includes them unless cdr1 leaves them out.
+
 ## Vårdplansnotering, funktionsadresser och inkorg (#1065, 2026-11-30)
 
 Plan: `plans/journal_to_dashboard/plan.md` §8 (C1–C7 approved).

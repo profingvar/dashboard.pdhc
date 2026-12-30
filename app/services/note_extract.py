@@ -1,0 +1,52 @@
+"""Machine-derived note signals (T-0023): the one place dashboard knows them.
+
+cdr1 reads a Clinical Note with fixed rules and stores coded Observations
+(c201..c206: "Red Flag Mentioned: true", ...) for analysis in cdr2. Nobody in
+care entered or checked them, so dashboard never shows them as results and
+never asks anyone to vidimera them. The note itself is shown and vidimerad.
+
+Pure functions, no I/O.
+"""
+from __future__ import annotations
+
+from app.services import clinical_note
+
+SOURCE = "cdr.pdhc/note_extract"
+TAG_SYSTEM = "urn:pdhc:tag:derived"
+TAG_CODE = "note-extract-v1"
+CONCEPT_GUIDS = frozenset(
+    f"00000000-0000-4000-8000-00000000c20{n}" for n in range(1, 7))
+
+
+def has_tag(res) -> bool:
+    meta = res.get("meta") if isinstance(res, dict) else None
+    tags = meta.get("tag") if isinstance(meta, dict) else None
+    return any(isinstance(t, dict) and t.get("system") == TAG_SYSTEM
+               and t.get("code") == TAG_CODE
+               for t in (tags if isinstance(tags, list) else []))
+
+
+def is_derived(res) -> bool:
+    """A FHIR Observation. The concept counts too: the copy in cdr2 has
+    neither the tag nor cdr1's `source`. A Clinical Note is never derived,
+    whatever tag its sender put on it: hiding one would lose care data."""
+    if not isinstance(res, dict) or clinical_note.is_clinical_note(res):
+        return False
+    code = res.get("code")
+    codings = code.get("coding") if isinstance(code, dict) else None
+    return has_tag(res) or any(
+        isinstance(c, dict) and str(c.get("code") or "").strip().lower() in CONCEPT_GUIDS
+        for c in (codings if isinstance(codings, list) else []))
+
+
+def is_derived_point(point) -> bool:
+    """A cdr1 series point, summary row or observation detail. The first two
+    carry no `source` and no tag, only the stored code."""
+    if not isinstance(point, dict):
+        return False
+    tail = str(point.get("code") or "").strip().lower().rsplit("/", 1)[-1]
+    return tail in CONCEPT_GUIDS or is_derived(point.get("raw_fhir"))
+
+
+def without_derived(points: list) -> list:
+    return [p for p in points if not is_derived_point(p)]

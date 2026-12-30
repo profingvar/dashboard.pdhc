@@ -36,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, abort, current_app, g, jsonify, request
 
+from app.services import note_extract
 from app.services.audit import audit_read
 from app.analyse.federation import (
     CdrRegistry,
@@ -277,7 +278,8 @@ def patient_summary(guid: str):
         if not (r.ok and isinstance(r.body, dict)):
             continue
         got = [e for e in (r.body.get("entry") or [])
-               if (e.get("resource") or {}).get("resourceType") == "Observation"]
+               if (e.get("resource") or {}).get("resourceType") == "Observation"
+               and not note_extract.is_derived(e["resource"])]      # T-0023
         if got:
             obs_cdrs.append(r.cdr_id)
             obs_entries.extend(got)

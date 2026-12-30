@@ -1302,3 +1302,9 @@ vidimera them; other results keep D5/D6. Finding 4: Clinical Notes are read on t
 only (list 403, left out of the event list, event detail 404).
 Full suite (temp venv, four parallel parts): 1796 passed, 89 skipped (Postgres 16 is not
 installed here, so the Postgres-only tests did not run).
+
+## 2026-12-30 — T-0023 signals derived from Clinical Notes stay out of care
+Branch feat/t-0023-skip-note-extract (not merged, not pushed, not deployed). Observations cdr1
+derives from a note by fixed rules get no vidimering task (`derived_analytics`) and are left out
+of the patient view and the nurse summary. Notes and other results are unchanged.
+Full suite (temp venv, four parallel parts): 1818 passed, 89 skipped.

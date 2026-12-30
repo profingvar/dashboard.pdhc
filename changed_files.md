@@ -1119,3 +1119,12 @@ Same branch (not merged, not pushed, not deployed).
 - app/templates/journal/vidimering.html — who may vidimera.
 - app/tests/test_clinical_note_t0014.py, app/tests/test_start_patient_list_1067.py.
 - docs/dashboard.md, docs/technical.md, docs/user_manual.md, progress.md, changed_files.md.
+
+## 2026-12-30 — T-0023 machine-derived note signals are kept out of care
+Branch feat/t-0023-skip-note-extract (not merged, not pushed, not deployed).
+- app/services/note_extract.py (new) — recognises `cdr.pdhc/note_extract` / tag `note-extract-v1` / c201..c206.
+- app/vidimering/sync.py — skipped as `derived_analytics`; no task.
+- app/services/cdr1_client.py — left out of events, series, summary, concepts and detail.
+- app/routes/nurse.py — left out of the patient summary.
+- app/tests/test_note_extract_t0023.py (new).
+- docs/technical.md, progress.md, changed_files.md.

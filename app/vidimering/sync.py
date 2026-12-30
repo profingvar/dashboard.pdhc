@@ -22,6 +22,11 @@ vidimerad; plan §3). EXCEPT a Clinical Note (T-0014, operator 2026-12-30):
 every note is vidimerad, whoever wrote it, ordered or not, also one from the
 patient app. A spontaneous note has no orderer, so it goes to the unit's list.
 
+Also skipped, as `derived_analytics` (T-0023): the coded signals cdr1 derives
+from a note by fixed rules (`source` `cdr.pdhc/note_extract`, or the tag
+`note-extract-v1`). The note is vidimerad, not what a machine read out of it.
+A Clinical Note that carries the tag is still vidimerad.
+
 WHO OWNS THE TASK (D6), and where each comes from:
 
   owner_user_guid  the orderer: the event's `requester_user_guid` (cdr1's
@@ -55,7 +60,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from app.journal.models import (TASK_OBSERVATION_STATUSES, JournalTask, VidimeringCursor, db)
-from app.services import clinical_note
+from app.services import clinical_note, note_extract
 from app.vidimering import feed
 
 FEED = "cdr1"
@@ -198,8 +203,14 @@ def _process(ev: dict, out: SyncResult) -> None:
     if ev.get("resource_type") != "Observation" or not oid or version < 1:
         out.skip("not_an_observation")
         return
+    if ev.get("source") == note_extract.SOURCE:       # set by cdr1 itself
+        out.skip("derived_analytics")
+        return
     res = feed.vread(oid, version)
     is_note = clinical_note.is_clinical_note(res)
+    if note_extract.has_tag(res) and not is_note:
+        out.skip("derived_analytics")
+        return
     if ev.get("data_origin") == "patient_generated" and not is_note:
         out.skip("patient_generated")
         return
