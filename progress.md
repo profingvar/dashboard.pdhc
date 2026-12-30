@@ -1308,3 +1308,5 @@ Branch feat/t-0023-skip-note-extract (not merged, not pushed, not deployed). Obs
 derives from a note by fixed rules get no vidimering task (`derived_analytics`) and are left out
 of the patient view and the nurse summary. Notes and other results are unchanged.
 Full suite (temp venv, four parallel parts): 1818 passed, 89 skipped.
+Follow-up (Neon review Blocker 1): the tag `note-extract-v1` alone no longer hides an ordinary
+result from vidimering or the care views; cdr1's `source` decides. Full suite: 1830 passed, 89 skipped.

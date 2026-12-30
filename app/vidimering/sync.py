@@ -23,9 +23,11 @@ every note is vidimerad, whoever wrote it, ordered or not, also one from the
 patient app. A spontaneous note has no orderer, so it goes to the unit's list.
 
 Also skipped, as `derived_analytics` (T-0023): the coded signals cdr1 derives
-from a note by fixed rules (`source` `cdr.pdhc/note_extract`, or the tag
-`note-extract-v1`). The note is vidimerad, not what a machine read out of it.
-A Clinical Note that carries the tag is still vidimerad.
+from a note by fixed rules. The note is vidimerad, not what a machine read out
+of it. The event's `source` (set by cdr1) decides: `cdr.pdhc/note_extract` is
+skipped, any other source is not, whatever tag the sender put on the result.
+Only an event without `source` is judged by its resource: `meta.source`, or the
+tag `note-extract-v1` together with one of the derived concepts.
 
 WHO OWNS THE TASK (D6), and where each comes from:
 
@@ -208,7 +210,7 @@ def _process(ev: dict, out: SyncResult) -> None:
         return
     res = feed.vread(oid, version)
     is_note = clinical_note.is_clinical_note(res)
-    if note_extract.has_tag(res) and not is_note:
+    if note_extract.is_derived_event(ev, res):        # an event without `source`
         out.skip("derived_analytics")
         return
     if ev.get("data_origin") == "patient_generated" and not is_note:

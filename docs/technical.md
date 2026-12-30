@@ -523,8 +523,13 @@ cdr1 derives coded Observations (concepts `...c201`–`c206`, `source`
 fixed rules, for analysis in cdr2. No one in care entered or checked them.
 `app/services/note_extract.py` recognises them.
 
-- **Vidimering:** no task; counted as `derived_analytics`. A Clinical Note is
-  vidimerad even if its sender put the tag on it.
+- **The tag alone hides nothing:** any sender can set it. An ordinary result or a
+  Clinical Note that carries it is vidimerad and shown as usual.
+- **Vidimering:** no task; counted as `derived_analytics`. The event's `source`,
+  set by cdr1, decides. Only an event without `source` is judged by its resource:
+  `meta.source` starting `cdr.pdhc/note_extract|` (cdr1 stamps it on write), or the
+  tag together with a derived concept.
+- **Care views, how recognised:** that `meta.source`, or a derived concept.
 - **Care views:** `cdr1_client` drops them from events, series, summary and
   concepts, and answers "not found" for the detail; the nurse summary drops them
   too. cdr1's series carries neither `source` nor tag, so the concept GUID decides

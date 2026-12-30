@@ -55,7 +55,7 @@ def test_the_constants_are_the_contract():
 
 
 @pytest.mark.parametrize("source,tag", [
-    (ne.SOURCE, True), (ne.SOURCE, False), ("gateway.pdhc", True), (None, True)])
+    (ne.SOURCE, True), (ne.SOURCE, False), (None, True)])
 def test_derived_signals_get_no_task_and_the_cursor_advances(client, w, source, tag):
     for n in range(1, 7):
         feed(w, derived(n, tag=tag), source)
@@ -65,6 +65,46 @@ def test_derived_signals_get_no_task_and_the_cursor_advances(client, w, source, 
     assert JournalTask.query.count() == 0
     assert out.cursor_to == sync.cursor().seq == 6
     assert sync.run().seen == 0
+
+
+def spoofed(oid=OBS_N, meta_source=None):
+    """An ordinary result whose sender put the derived tag on it."""
+    res = obs(oid, 5.0)
+    res["meta"]["tag"] = [TAG]
+    if meta_source:
+        res["meta"]["source"] = meta_source
+    return res
+
+
+@pytest.mark.parametrize("source", ["gateway.pdhc", "", None])
+def test_a_spoofed_tag_does_not_hide_an_ordinary_result_from_vidimering(client, w, source):
+    feed(w, spoofed(), source)
+    out = sync.run()
+    assert (out.seen, out.created, out.skipped) == (1, 1, {})
+    assert task_of(OBS_N).status == "requested"
+
+
+def test_another_source_on_the_event_outranks_everything_in_the_resource(client, w):
+    res = derived(1)
+    res["meta"]["source"] = f"{ne.SOURCE}|x"
+    feed(w, res, "gateway.pdhc")
+    assert sync.run().created == 1
+
+
+@pytest.mark.parametrize("meta_source,skipped", [
+    (f"{ne.SOURCE}|run-1", True), (f"{ne.SOURCE}-other|run-1", False),
+    ("gateway.pdhc|r-1", False), (["x"], False)])
+def test_without_an_event_source_the_resource_meta_source_decides(
+        client, w, meta_source, skipped):
+    feed(w, spoofed(meta_source=meta_source), None)
+    out = sync.run()
+    assert (out.created, out.skipped) == (
+        (0, {"derived_analytics": 1}) if skipped else (1, {}))
+
+
+def test_without_any_source_the_concept_alone_does_not_skip(client, w):
+    feed(w, derived(1, tag=False), None)
+    assert sync.run().created == 1
 
 
 @pytest.mark.parametrize("status", ["corrected", "entered-in-error", "preliminary"])
@@ -149,6 +189,9 @@ def test_every_cdr1_list_read_leaves_derived_signals_out(cdr1):
 @pytest.mark.parametrize("detail,shown", [
     ({"code": CODES[0], "raw_fhir": None}, False),
     ({"code": OTHER, "raw_fhir": derived(1)}, False),
+    ({"code": OTHER, "raw_fhir": spoofed(meta_source=f"{ne.SOURCE}|run-1")}, False),
+    ({"code": OTHER, "raw_fhir": spoofed(meta_source="gateway.pdhc|r-1")}, True),
+    ({"code": OTHER, "raw_fhir": spoofed()}, True),
     ({"code": OTHER, "raw_fhir": {"resourceType": "Observation"}}, True),
     ({"code": NOTE_CODE, "raw_fhir": note()}, True)])
 def test_the_detail_of_a_derived_signal_is_not_found(cdr1, detail, shown):
@@ -165,3 +208,12 @@ def test_the_nurse_summary_leaves_derived_signals_out_also_as_copied_to_cdr2(mon
     body = _app().test_client().get(f"/api/nurse/patient/{_PID}").get_json()
     assert [v["value"] for v in body["latest_values"]] == [7.1]
     assert body["observation_cdrs"] == ["cdr1"]
+
+
+def test_the_nurse_summary_shows_an_ordinary_result_with_a_spoofed_tag(monkeypatch):
+    entry = _obs_entry(concept=CGM_CONCEPT, value=7.1)
+    entry["resource"]["meta"] = {"tag": [TAG], "source": "gateway.pdhc|r-1"}
+    monkeypatch.setattr(nurse, "get_active_blocks", lambda g, **kw: [])
+    monkeypatch.setattr(nurse, "fanout", _fake({"cdr1"}, {"cdr1": [entry]}))
+    body = _app().test_client().get(f"/api/nurse/patient/{_PID}").get_json()
+    assert [v["value"] for v in body["latest_values"]] == [7.1]

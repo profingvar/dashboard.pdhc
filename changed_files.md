@@ -1128,3 +1128,10 @@ Branch feat/t-0023-skip-note-extract (not merged, not pushed, not deployed).
 - app/routes/nurse.py — left out of the patient summary.
 - app/tests/test_note_extract_t0023.py (new).
 - docs/technical.md, progress.md, changed_files.md.
+
+### 2026-12-30 — T-0023 follow-up: Neon review Blocker 1 (spoofed tag)
+Same branch (not merged, not pushed, not deployed).
+- app/services/note_extract.py — the tag alone never hides a result; `meta.source` or a derived concept does. `is_derived_event` for vidimering.
+- app/vidimering/sync.py — the event's `source` decides; the resource is judged only when it is absent.
+- app/tests/test_note_extract_t0023.py — a spoofed tag from `gateway.pdhc` still gives a task and is still shown.
+- docs/technical.md, progress.md, changed_files.md.

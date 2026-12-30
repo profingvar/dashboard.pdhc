@@ -26,17 +26,41 @@ def has_tag(res) -> bool:
                for t in (tags if isinstance(tags, list) else []))
 
 
-def is_derived(res) -> bool:
-    """A FHIR Observation. The concept counts too: the copy in cdr2 has
-    neither the tag nor cdr1's `source`. A Clinical Note is never derived,
-    whatever tag its sender put on it: hiding one would lose care data."""
-    if not isinstance(res, dict) or clinical_note.is_clinical_note(res):
-        return False
-    code = res.get("code")
+def has_source(res) -> bool:
+    """`meta.source` is `<source>|<request id>`. cdr1 stamps it on every write,
+    over whatever the sender put there, so unlike the tag it can be trusted."""
+    meta = res.get("meta") if isinstance(res, dict) else None
+    source = meta.get("source") if isinstance(meta, dict) else None
+    return isinstance(source, str) and source.startswith(f"{SOURCE}|")
+
+
+def is_derived_concept(res) -> bool:
+    code = res.get("code") if isinstance(res, dict) else None
     codings = code.get("coding") if isinstance(code, dict) else None
-    return has_tag(res) or any(
+    return any(
         isinstance(c, dict) and str(c.get("code") or "").strip().lower() in CONCEPT_GUIDS
         for c in (codings if isinstance(codings, list) else []))
+
+
+def is_derived(res) -> bool:
+    """A FHIR Observation, for the care views. The concept counts too: the copy
+    in cdr2 has neither the tag nor cdr1's `source`. The tag alone never does:
+    any sender can set it, and hiding an ordinary result would lose care data.
+    A Clinical Note is never derived."""
+    if not isinstance(res, dict) or clinical_note.is_clinical_note(res):
+        return False
+    return has_source(res) or is_derived_concept(res)
+
+
+def is_derived_event(event: dict, res) -> bool:
+    """A change-feed event and the version it names, for vidimering. The event's
+    `source` is set by cdr1 and decides; the resource is asked only without one."""
+    source = event.get("source")
+    if source is not None:
+        return source == SOURCE
+    if clinical_note.is_clinical_note(res):
+        return False
+    return has_source(res) or (has_tag(res) and is_derived_concept(res))
 
 
 def is_derived_point(point) -> bool:
