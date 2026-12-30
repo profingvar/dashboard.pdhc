@@ -7,7 +7,8 @@ WHO (operator 2026-12-30): any professional who may read the patient's data,
 whatever their role. So the gate is the dashboard's patient gate WITHOUT its
 physician/nurse requirement (`any_professional=True`): care relationship +
 the patient in the caller's organisations + spärr, all fail closed. Writing
-also needs the CARE basis; secondary use (analysis) may read, never write.
+and reading both need the CARE basis: secondary use (analysis) gets 403 on
+both, as it does on the journal (app/auth._is_journal_path).
 
 THE WRITE goes through cdr1's record door with dashboard's own write key
 (app/journal/cdr.py). The care plan is re-read from request.pdhc on save; the
@@ -119,6 +120,10 @@ def _note_of(client, point: dict, orgs, admin: bool, reason) -> dict | None:
 @bp.get("/patients/<guid>/clinical-notes")
 @dashboard_patient_read(org_lookup=_org_lookup, any_professional=True)
 def list_notes(guid: str):
+    if g.access_decision.basis != "care":
+        _audit(refused="care_basis_required")
+        return _json({"error": "care_basis_required", "message": (
+            "Clinical Notes läses bara i vården; sekundäranvändning ger ingen läsrätt.")}, 403)
     try:
         reason = _admin_reason()
     except Refused as e:
@@ -167,7 +172,7 @@ def list_notes(guid: str):
     return _json({
         "notes": rows, "notesKnown": known, "nextCursor": cursor,
         "carePlans": ongoing or [], "carePlansKnown": ongoing is not None,
-        "canCreate": decision.basis == "care",
+        "canCreate": True,          # the care basis, checked above
         "unavailable": unavailable,
         "hasBlockedSources": ips_client.has_any_active_block(sparr.blocks),
         "sparrChecked": sparr.checked})
@@ -227,8 +232,8 @@ def _create(guid: str) -> dict:
     if not csrf_valid():
         raise Refused(400, "csrf", "Formuläret har gått ut. Ladda om sidan.")
     if g.access_decision.basis != "care":
-        raise Refused(403, "care_basis_required", "En Clinical Note skrivs i vården; "
-                      "sekundäranvändning ger bara läsrätt.")
+        raise Refused(403, "care_basis_required", "En Clinical Note skrivs i vården, "
+                      "inte vid sekundäranvändning.")
     patient = _guid(guid)
     if not patient:
         raise Refused(404, "patient_not_found", "Patienten finns inte.")

@@ -16,14 +16,15 @@ import pytest
 import requests
 
 from app.journal import cdr as journal_cdr
+from app.journal.models import JournalEvent
 from app.models import DashboardAudit
 from app.services import clinical_note as cn
 from app.tests.journal_harness import (  # noqa: F401 - fixtures
     BEARER, KEY, PATIENT, READ_KEY, SU, UNIT_A, UNIT_B, FakeResponse, app, as_user, client,
     csrf, jwho, professional, services)
-from app.tests.test_journal_journal_1064 import doctor
+from app.tests.test_journal_journal_1064 import doctor, nurse
 from app.tests.test_journal_vidimering_1064 import (  # noqa: F401 - fixture
-    ORDERER, obs, page, rows, sync, task_of, vidimera, w)
+    OBS_X, ORDERER, obs, page, rows, sync, task_of, vidimera, w)
 
 URL = f"/dashboard/patients/{PATIENT}/clinical-notes"
 PLAN = "ca5e0000-0000-4000-8000-000000000001"
@@ -158,9 +159,19 @@ def test_another_units_patient_is_refused_and_logged(client, as_user, world):
     assert {a.payload_snapshot["refused"] for a in audits()} == {"other_organisation"}
 
 
-def test_secondary_use_may_read_but_not_write(client, as_user, world):
-    as_user(professional("researcher", affiliations=[], session_phases=["analysis"]))
-    assert client.get(URL).get_json()["canCreate"] is False
+def analyst():
+    """Analysis phase, no care relationship: the secondary-use basis."""
+    return professional("researcher", affiliations=[], session_phases=["analysis"])
+
+
+def test_secondary_use_may_neither_read_nor_write(client, as_user, world):
+    as_user(analyst())
+    world.points = [point(text=SECRET, header=SECRET_HEADER)]
+    r = client.get(URL)
+    assert r.status_code == 403 and r.get_json()["error"] == "care_basis_required"
+    assert "notes" not in r.get_json() and world.reads == []       # cdr1 never asked
+    assert audits()[-1].payload_snapshot["refused"] == "care_basis_required"
+    assert audits()[-1].response_status == 403
     r = send(client)
     assert r.status_code == 403 and r.get_json()["error"] == "care_basis_required"
     assert world.written == []
@@ -473,3 +484,199 @@ def test_a_corrected_note_supersedes_the_open_task(client, w):
     r = sync.run()
     assert (r.created, r.superseded) == (1, 1)
     assert task_of(NOTE, 2).snapshot["note"]["text"] == "Rättad"
+
+
+# ================================================================ nurses (Neon review, finding 2)
+
+def patient_written(oid="n-pat"):
+    res = note(oid, text="Skriven av patienten")
+    res["performer"] = [{"reference": f"Patient/{PATIENT}", "type": "Patient"}]
+    res["extension"] = res["extension"][:2]
+    return res
+
+
+def put_note(w, kind):
+    if kind == "ordered":
+        w.cdr.add(note("n-1", "scheduled"))                      # a doctor ordered it
+    elif kind == "spontaneous":
+        spontaneous(w, note("n-1"))
+    else:
+        spontaneous(w, patient_written("n-1"), origin="patient_generated")
+
+
+def at(role, unit=UNIT_A):
+    return {"care_unit_guid": unit, "care_unit_name": "Enhet", "role": role}
+
+
+@pytest.mark.parametrize("kind", ["ordered", "spontaneous", "patient_written"])
+def test_a_nurse_sees_and_vidimerar_the_units_clinical_note(client, as_user, w, kind):
+    put_note(w, kind)
+    as_user(nurse())
+    html = page(client)
+    t = task_of("n-1")
+    assert rows(html) == [t.guid] and '<button type="submit">Vidimera</button>' in html
+    assert t.owner_user_guid == (ORDERER if kind == "ordered" else None)
+    assert vidimera(client, t).status_code == 303
+    assert task_of("n-1").status == "completed" and rows(page(client)) == []
+    ev = JournalEvent.query.one()
+    assert (ev.activity, ev.agent_role, ev.agent_user_guid, ev.unit_guid) == (
+        "vidimerad", "nurse", nurse()["user_guid"], UNIT_A)
+
+
+def test_a_nurse_still_neither_sees_nor_vidimerar_the_units_other_results(client, as_user, w):
+    w.cdr.add(obs(OBS_X, 12.0))
+    spontaneous(w, note())
+    as_user(nurse())
+    html = page(client)
+    assert rows(html) == [task_of(NOTE).guid] and "läkare vid enheten (D6)" in html
+    r = vidimera(client, task_of(OBS_X))
+    assert r.status_code == 403 and "(D5)" in r.get_data(as_text=True)
+    assert task_of(OBS_X).status == "requested" and JournalEvent.query.count() == 0
+
+
+def test_the_doctors_list_is_unchanged(client, as_user, w):
+    w.cdr.add(obs(OBS_X, 12.0))
+    spontaneous(w, note())
+    as_user(doctor())
+    html = page(client)
+    assert set(rows(html)) == {task_of(NOTE).guid, task_of(OBS_X).guid}
+    assert "Som sjuksköterska" not in html
+
+
+def test_older_results_do_not_push_a_note_out_of_the_nurses_list(client, as_user, w, monkeypatch):
+    from app.vidimering import service
+    monkeypatch.setattr(service, "MAX_ROWS", 1)
+    w.cdr.add(obs(OBS_X, 12.0))
+    sync.run()
+    spontaneous(w, note())
+    as_user(nurse())
+    assert rows(page(client)) == [task_of(NOTE).guid]
+
+
+@pytest.mark.parametrize("affs", [[at("nurse", UNIT_B)], [at("other_care")], [at("researcher")]])
+def test_no_one_else_gains_the_units_notes(client, as_user, w, affs):
+    spontaneous(w, note())
+    sync.run()
+    as_user(nurse(affiliations=affs))
+    assert rows(page(client)) == []
+    assert vidimera(client, task_of(NOTE)).status_code == 403
+    assert task_of(NOTE).status == "requested"
+
+
+def test_the_role_is_read_at_the_tasks_own_unit(client, as_user, w):
+    """Nurse at A, doctor at B: A's notes, but not A's other results."""
+    w.cdr.add(obs(OBS_X, 12.0))
+    spontaneous(w, note())
+    as_user(nurse(affiliations=[at("nurse"), at("doctor", UNIT_B)]))
+    assert rows(page(client)) == [task_of(NOTE).guid]
+    assert vidimera(client, task_of(OBS_X)).status_code == 403
+    assert vidimera(client, task_of(NOTE)).status_code == 303
+
+
+def test_a_nurse_needs_the_second_factor_and_the_sparr_check_too(client, as_user, w):
+    spontaneous(w, note())
+    sync.run()
+    as_user(nurse(second_factor={"enrolled": True, "verified": False}))
+    assert vidimera(client, task_of(NOTE)).status_code == 403
+    w.eps.answer = {"allowed": False, "zone": 2, "access_basis": None, "reason": "inre_sparr"}
+    as_user(nurse())
+    assert rows(page(client)) == [] and vidimera(client, task_of(NOTE)).status_code == 403
+    assert task_of(NOTE).status == "requested"
+
+
+# ================================================================ secondary use (finding 4)
+
+EVENTS = f"/dashboard/patients/{PATIENT}/events"
+OTHER_CODE = "urn:pdhc:concept/11111111-1111-1111-1111-111111111111"
+
+
+class NotesForAnyone:
+    """A cdr1 client that answers a caller without care units too. The real one
+    returns nothing for them today; the gate must not depend on that."""
+    base_url = "https://cdr.test"
+
+    def __init__(self, points, detail=None):
+        self.points, self.detail = points, detail
+
+    def list_org_patients(self, orgs, **kw):
+        return [{"guid": PATIENT}]
+
+    def patient_events(self, guid, orgs, **kw):
+        return {"points": copy.deepcopy(self.points), "next_cursor": None, "truncated": False,
+                "undated_count": 0}
+
+    def patient_summary(self, guid, orgs, **kw):
+        return []
+
+    def observation_detail(self, guid, orgs, **kw):
+        return copy.deepcopy(self.detail)
+
+
+def answer_with(monkeypatch, *points, detail=None):
+    from app.services import cdr1_client
+    fake = NotesForAnyone(list(points), detail)
+    monkeypatch.setattr(cdr1_client, "build_client", lambda: fake)
+
+
+def plain(oid="o-plain", **kw):
+    p = dict(point(oid=oid, text="VANLIGT SVAR"), code=OTHER_CODE, clinical_note=None)
+    p.update(kw)
+    return p
+
+
+def without_metadata(p):
+    return {k: v for k, v in p.items() if k != "clinical_note"}
+
+
+def test_the_note_list_refuses_secondary_use_whatever_cdr1_answers(client, as_user, world,
+                                                                   monkeypatch):
+    answer_with(monkeypatch, point(text=SECRET, header=SECRET_HEADER))
+    assert SECRET in client.get(URL).get_data(as_text=True)                  # care: read
+    as_user(analyst())
+    r = client.get(URL)
+    assert r.status_code == 403
+    assert SECRET not in r.get_data(as_text=True)
+    assert SECRET_HEADER not in r.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("hidden", [
+    point(text=SECRET),
+    *[without_metadata(dict(point(text=SECRET), code=c)) for c in cn.CANONICAL_CODES],
+    dict(point(text=SECRET), code="something-else"),                # cdr1's metadata decides
+    dict(point(text=SECRET), code=cn.CANONICAL_CODES[0].upper(), clinical_note=None)])
+@pytest.mark.parametrize("query", ["", f"?code={cn.CANONICAL_CODES[0]}"])
+def test_the_event_list_hides_notes_from_secondary_use_only(client, as_user, world, monkeypatch,
+                                                            hidden, query):
+    answer_with(monkeypatch, plain(), hidden)
+    care = client.get(EVENTS + query).get_json()
+    assert [r["value"] for r in care["rows"]] == ["VANLIGT SVAR", SECRET]
+    as_user(analyst())
+    r = client.get(EVENTS + query)
+    assert r.status_code == 200
+    assert [x["value"] for x in r.get_json()["rows"]] == ["VANLIGT SVAR"]
+    assert SECRET not in r.get_data(as_text=True) and NOTE not in r.get_data(as_text=True)
+    assert audits()[-1].n_rows_returned == 1
+
+
+def test_a_general_loinc_note_that_cdr1_says_is_no_clinical_note_stays(client, as_user, world,
+                                                                       monkeypatch):
+    answer_with(monkeypatch, plain(code="http://loinc.org/34109-9"))
+    as_user(analyst())
+    assert len(client.get(EVENTS).get_json()["rows"]) == 1
+
+
+def test_the_event_detail_hides_a_note_from_secondary_use(client, as_user, world, monkeypatch):
+    base = {"observation_guid": NOTE, "patient_guid": PATIENT, "at": None, "value": None,
+            "unit": None, "org_guid": UNIT_A, "context": {}}
+    url = f"/dashboard/events/{NOTE}"
+    answer_with(monkeypatch, detail=dict(
+        base, code="http://loinc.org/34109-9", value_string=SECRET,
+        raw_fhir=note(text=SECRET, header=SECRET_HEADER)))
+    assert SECRET in client.get(url).get_data(as_text=True)
+    as_user(analyst())
+    r = client.get(url)
+    assert r.status_code == 404 and r.get_json()["error"] == "not_found"
+    assert SECRET not in r.get_data(as_text=True)
+    answer_with(monkeypatch, detail=dict(base, code=OTHER_CODE, value_string="VANLIGT SVAR",
+                                         raw_fhir={"resourceType": "Observation"}))
+    assert client.get(url).status_code == 200

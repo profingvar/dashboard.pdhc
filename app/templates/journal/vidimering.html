@@ -5,7 +5,7 @@
 <p class="muted">Inkomna slutliga och korrigerade svar som ska vidimeras. Avvikande svar, och svar
 där gränskontrollen inte kunde göras, visas först; därefter äldst först. Gränsen bedöms av
 dashboarden (vårdplanens mål, annars planens referensintervall). Vidimering kräver inloggning med
-andra faktor och görs av beställaren eller en läkare vid enheten.</p>
+andra faktor och görs av beställaren eller en läkare vid enheten; en Clinical Note också av en sjuksköterska där.</p>
 
 <nav class="tabs row" aria-label="Listor">
   <a class="button{% if wl.tab != 'mina' %} secondary{% endif %}" href="{{ url_for('vidimering.worklist', flik='mina') }}"

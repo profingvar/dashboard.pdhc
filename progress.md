@@ -1295,3 +1295,10 @@ spontaneous, patient-written) gets a vidimering task. Live writes need cdr1 with
 Tests: app/tests/test_clinical_note_t0014.py 62/62 pass (access, CSRF, spärr, shape,
 limits, CarePlan, cdr1 failures, audit without free text, list, escaping, vidimering).
 Full suite (temp venv): 1765 passed, 89 skipped.
+
+### 2026-12-30 — T-0014 follow-up: Neon review findings 2 and 4
+Finding 2: a nurse at the task's unit sees the unit's Clinical Notes under "Enhetens" and may
+vidimera them; other results keep D5/D6. Finding 4: Clinical Notes are read on the care basis
+only (list 403, left out of the event list, event detail 404).
+Full suite (temp venv, four parallel parts): 1796 passed, 89 skipped (Postgres 16 is not
+installed here, so the Postgres-only tests did not run).

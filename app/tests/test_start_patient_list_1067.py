@@ -195,13 +195,13 @@ def _event(activity, rid, version, *, patient, who=ME, unit=UNIT, rtype="Clinica
     db.session.commit()
 
 
-def _task(patient, *, owner=None, unit=UNIT, status="requested"):
+def _task(patient, *, owner=None, unit=UNIT, status="requested", snapshot=None):
     from app.journal.models import JournalTask
     oid = str(uuid.uuid4())
     db.session.add(JournalTask(
         status=status, focus_id=oid, focus_version=1, focus_ref=f"Observation/{oid}/_history/1",
         observation_status="final", patient_guid=patient, owner_user_guid=owner,
-        unit_guid=unit, snapshot={"term": "P-Glukos"}, priority="urgent",
+        unit_guid=unit, snapshot=snapshot or {"term": "P-Glukos"}, priority="urgent",
         status_reason="superseded" if status == "cancelled" else None,
         limit_state="pending"))
     db.session.commit()
@@ -301,6 +301,18 @@ def test_a_result_to_vidimera_at_my_unit_or_ordered_by_me(c, up):
     assert _waiting(rows[P_ADAM]) and "att vidimera" in rows[P_ADAM]
     assert _waiting(rows[P_OST]) and "att vidimera" in rows[P_OST]
     assert not _waiting(rows[P_ZED]) and not _waiting(rows[P_AAS])
+
+
+def test_a_nurse_is_marked_for_the_units_clinical_notes_only(c, up):
+    """T-0014: the marker follows the worklist."""
+    up.blob = _blob("nurse")
+    note = {"term": "Clinical Note", "note": {"header": "Rubrik", "text": "Text"}}
+    _task(P_OST, snapshot=note)
+    _task(P_ADAM)
+    _task(P_AAS, snapshot=note, unit=UNIT_X)
+    rows = _rows(_page(c))
+    assert _waiting(rows[P_OST]) and "att vidimera" in rows[P_OST]
+    assert not _waiting(rows[P_ADAM]) and not _waiting(rows[P_AAS])
 
 
 def test_a_nurse_does_not_get_the_units_vidimering_list(c, up):

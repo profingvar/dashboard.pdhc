@@ -1108,3 +1108,14 @@ Branch feat/t-0014-clinical-note (not merged, not pushed, not deployed).
 - app/templates/dashboard.html, journal/patient.html, journal/vidimering.html; app/static/css/dashboard.css, journal.css.
 - app/tests/test_clinical_note_t0014.py (new) — 62 tests.
 - docs/dashboard.md, docs/technical.md, docs/user_manual.md, progress.md, changed_files.md.
+
+### 2026-12-30 — T-0014 follow-up: Neon review findings 2 and 4
+Same branch (not merged, not pushed, not deployed).
+- app/vidimering/service.py — nurses at the task's unit see and vidimera Clinical Notes; D5/D6 unchanged for other results.
+- app/journal/waiting.py — the start page's "att vidimera" marker uses the same condition as the worklist.
+- app/routes/clinical_notes.py — reading needs the care basis (403 `care_basis_required` for secondary use).
+- app/routes/dashboard.py — `/events` leaves Clinical Notes out, and the event detail answers 404 for one, when the basis is not care.
+- app/services/clinical_note.py — `may_be_note_point`.
+- app/templates/journal/vidimering.html — who may vidimera.
+- app/tests/test_clinical_note_t0014.py, app/tests/test_start_patient_list_1067.py.
+- docs/dashboard.md, docs/technical.md, docs/user_manual.md, progress.md, changed_files.md.

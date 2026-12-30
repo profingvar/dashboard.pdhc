@@ -6,7 +6,8 @@ WHO SEES WHAT (D6, Rule 24):
             list that every doctor on the unit sees. It includes tasks owned
             by an orderer: D6's "om beställaren är frånvarande" is not
             modelled as presence data, so the unit's doctors always see the
-            unit's results and may vidimera them (D5).
+            unit's results and may vidimera them (D5). A SJUKSKÖTERSKA at the
+            unit sees the unit's CLINICAL NOTES here, and only those (T-0014)
   SU        every open task, read only (an SU never vidimerar: D5 and the
             DB CHECK ck_jprov_su_actions)
 Each row then passes eps care-access-check (spärr, #406) for the reader's
@@ -17,7 +18,8 @@ ORDER: abnormal OR not-yet-judged first (priority urgent), then oldest first.
 
 WHO MAY VIDIMERA (D5): the orderer (beställaren), whatever their profession —
 D5 names the orderer, not a role, and a nurse may order — or a LÄKARE
-affiliated to the task's unit. Plus everything every journal act needs: the
+affiliated to the task's unit. A Clinical Note (T-0014) may also be vidimerad
+by a SJUKSKÖTERSKA affiliated to the task's unit. Plus everything every journal act needs: the
 patient gate (app/access, D9), the second factor (operator 2026-11-25), and
 eps care-access-check.
 
@@ -35,7 +37,7 @@ from typing import Optional
 
 import requests
 from flask import current_app
-from sqlalchemy import update
+from sqlalchemy import and_, func, or_, update
 from sqlalchemy.exc import IntegrityError
 
 from app.journal.access import eps_base, affiliations, bearer, is_su
@@ -61,6 +63,28 @@ def _doctor_units(blob) -> set[str]:
 
 def _care_affs(blob) -> list[dict]:
     return [a for a in affiliations(blob) if a["role"] in ("doctor", "nurse")]
+
+
+def is_note_task(task) -> bool:
+    """A Clinical Note's task (T-0014): sync put the note in the snapshot."""
+    return bool((task.snapshot or {}).get("note"))
+
+
+def unit_list_condition(blob):
+    """SQL for "on my units' list", or None when I have no such unit: every
+    task at a unit where I am läkare, and the Clinical Notes at a unit where I
+    am sjuksköterska. In SQL, not after the fetch: MAX_ROWS older results would
+    otherwise push a nurse's notes out of the list. The start page's marker
+    (app/journal/waiting) uses this same condition."""
+    doctor = _doctor_units(blob)
+    nurse = {a["care_unit_guid"] for a in _care_affs(blob)} - doctor
+    unit, conds = func.lower(JournalTask.unit_guid), []
+    if doctor:
+        conds.append(unit.in_(sorted(doctor)))
+    if nurse:
+        conds.append(and_(unit.in_(sorted(nurse)),
+                          JournalTask.snapshot["note"].as_string().isnot(None)))
+    return or_(*conds) if conds else None
 
 
 def _me(blob) -> str:
@@ -149,8 +173,8 @@ def _candidates(blob, tab: str):
     if tab == "mina":
         me = _me(blob)
         return q.filter(JournalTask.owner_user_guid == me) if me else None
-    units = sorted(_doctor_units(blob))
-    return q.filter(JournalTask.unit_guid.in_(units)) if units else None
+    on_my_units = unit_list_condition(blob)
+    return q.filter(on_my_units) if on_my_units is not None else None
 
 
 def _reader_unit(blob, task) -> Optional[tuple[str, Optional[str]]]:
@@ -209,9 +233,12 @@ def worklist(blob, tab: str, do_sync: bool = True) -> Worklist:
         wl.sync = sync_now()
     q = _candidates(blob, tab)
     if q is None:
-        wl.note = ("Enhetens lista visas för läkare vid enheten (D6)." if tab == "enhet"
-                   else "")
+        wl.note = ("Enhetens lista visas för läkare vid enheten (D6); sjuksköterskor ser "
+                   "enhetens Clinical Notes." if tab == "enhet" else "")
         return wl
+    if tab == "enhet" and not wl.read_only and not _doctor_units(blob):
+        wl.note = ("Som sjuksköterska ser du enhetens Clinical Notes. Enhetens övriga svar "
+                   "visas för läkare vid enheten (D6).")
     tasks = q.order_by(JournalTask.authored_on.asc()).limit(MAX_ROWS).all()
     cache: dict = {}
     visible = []
@@ -267,17 +294,20 @@ def _row(t: JournalTask, names: dict, my_units: dict, blob) -> dict:
 # ---------------------------------------------------------------- the act
 
 MSG_D5 = ("Vidimering görs av beställaren eller av en läkare vid patientens vårdenhet "
-          "(D5).")
+          "(D5). En Clinical Note får också vidimeras av en sjuksköterska där.")
 
 
 def may_vidimera_by_role(blob, task) -> bool:
-    """D5, pure: the orderer, or a doctor affiliated to the task's unit."""
+    """D5, pure: the orderer, or a doctor affiliated to the task's unit; for a
+    Clinical Note (T-0014) also a nurse affiliated to it."""
     if is_su(blob):
         return False
     me = _me(blob)
     if me and task.owner_user_guid and task.owner_user_guid == me:
         return True
-    return bool(task.unit_guid) and task.unit_guid in _doctor_units(blob)
+    units = ({a["care_unit_guid"] for a in _care_affs(blob)} if is_note_task(task)
+             else _doctor_units(blob))
+    return bool(task.unit_guid) and task.unit_guid in units
 
 
 def vidimera(patient: str, actor: Actor, blob: dict, task_guid: str) -> JournalEvent:

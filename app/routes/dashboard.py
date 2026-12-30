@@ -287,7 +287,7 @@ def patient_dashboard(guid: str):
             blob = getattr(g, "access_blob", None)
             orgs = tuple(scope_org_guids(blob) or ()) if isinstance(blob, dict) else ()
             _patient_orgs(guid, orgs, True)
-        except Exception:  # noqa: BLE001 - reported below, by name
+        except Exception:  # noqa: BLE001, S110 - reported below, by name
             pass
     row = getattr(g, "_dashboard_patient_row", None)
     if row is None:
@@ -1153,6 +1153,11 @@ def patient_events(guid: str):
         return jsonify(error="cdr1_unreachable", message=str(exc)), 503
 
     points = page["points"]
+    if decision.basis != "care":
+        # T-0014: a Clinical Note is read in care only. Dropped before anything
+        # below looks at it; a page may then hold fewer rows than `limit`.
+        from app.services import clinical_note
+        points = [p for p in points if not clinical_note.may_be_note_point(p)]
 
     # Spärr. The exposures carry #472's audit obligation and are RECORDED —
     # the series route's first version discarded them, which is the defect
@@ -1355,6 +1360,12 @@ def event_detail(observation_guid: str):
         _g._audit_payload_snapshot = {"refused": exc.code}
         return refusal_response(exc)
     record_basis(decision)
+    if decision.basis != "care":
+        # T-0014: the list hides Clinical Notes from secondary use, so the
+        # detail (text, and the header in the raw FHIR) must too.
+        from app.services import clinical_note
+        if clinical_note.may_be_note_point(d):
+            return jsonify(_NOT_FOUND), 404
 
     point = {"code": d.get("code"), "at": d.get("at"), "org_guid": d.get("org_guid"),
              "observation_guid": d.get("observation_guid")}

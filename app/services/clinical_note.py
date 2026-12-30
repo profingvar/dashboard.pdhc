@@ -140,6 +140,21 @@ def is_clinical_note(res) -> bool:
                for c in _codings(res.get("code")))
 
 
+def may_be_note_point(point: dict) -> bool:
+    """For HIDING notes from a caller who may not read them, so it errs towards
+    True. `point` is a cdr1 series point or observation detail: cdr1's own
+    metadata, the resource, or the concept GUID in the stored code makes it a
+    note. The general LOINC "Note" counts only when nothing can tell it apart."""
+    raw = point.get("raw_fhir")
+    if point.get("clinical_note") or is_clinical_note(raw):
+        return True
+    code = str(point.get("code") or "").strip().lower()
+    if code.endswith(CONCEPT_GUID):
+        return True
+    return ("clinical_note" not in point and not raw
+            and code in {c.lower() for c in CANONICAL_CODES})
+
+
 def _ref_guid(ref) -> str | None:
     if not isinstance(ref, dict):
         return None

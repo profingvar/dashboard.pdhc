@@ -345,12 +345,14 @@ pågående vårdplaner (finns bara en är den redan vald), ändra rubriken vid b
 (högst 120 tecken) och skriv texten (högst 1024 tecken; räknaren visar hur
 många du använt). Utan pågående vårdplan går det inte att spara. All
 vårdpersonal som får läsa patientens uppgifter kan skriva. Den som bara har
-analysbehörighet kan läsa men inte skriva. Administratörer måste först ange
+analysbehörighet kan varken läsa eller skriva Clinical Notes. Administratörer måste först ange
 skäl för åtkomsten.
 
 **Vidimering.** Varje Clinical Note blir en uppgift i vidimeringslistan, också
 de som patienten skrivit. En beställd anteckning går till beställaren, en
-spontan till enhetens lista. Loggen visar att en anteckning skrevs och hur lång
+spontan till enhetens lista. Både läkare och sjuksköterskor vid enheten ser
+enhetens Clinical Notes under **Enhetens** och kan vidimera dem. Enhetens övriga
+svar visas där bara för läkare. Loggen visar att en anteckning skrevs och hur lång
 den var, aldrig rubriken eller texten.
 
 ## 8. Getting help

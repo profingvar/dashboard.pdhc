@@ -47,7 +47,9 @@ the observation's own patient (`dashboard.py:1003`).
 
 The two Clinical Note routes pass `any_professional=True`, which removes ONLY
 the physician/nurse requirement (`wrong_role`). Every other check above still
-applies (T-0014, operator decision 2026-12-30).
+applies (T-0014, operator decision 2026-12-30). Clinical Notes need the CARE
+basis: under secondary use both routes answer 403 `care_basis_required`, the
+event list leaves notes out, and the event detail of a note answers 404.
 
 Refusals are named: `no_basis`, `wrong_role`, `no_care_unit`,
 `other_organisation`, `unassigned_patient`, `undetermined` (503 — an

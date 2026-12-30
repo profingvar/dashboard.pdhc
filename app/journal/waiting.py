@@ -15,7 +15,8 @@ from dashboard's OWN journal tables (the journal moved here, #1064):
   att vidimera        journal_task, status `requested`, exactly the worklist's
                       two tabs together (app/vidimering/service._candidates):
                       owner = me (I ordered it), or the task's unit is one
-                      where I am affiliated as LÄKARE (D6). One query.
+                      where I am affiliated as LÄKARE (D6), or as SJUKSKÖTERSKA
+                      when the task is a Clinical Note (T-0014). One query.
   olästa meddelanden  journal_recipient + inbox_event, exactly the inbox
                       (app/journal/inbox._candidates/_status): addressed to one
                       of my (unit, care role) addresses, not my own post, and
@@ -209,13 +210,13 @@ def _care_affs(blob) -> list[dict]:
 
 
 def _vidim(w: Waiting, blob, me: str, patients: set, gate: _SparrGate) -> None:
-    doctor_units = sorted({a["care_unit_guid"] for a in affiliations(blob)
-                           if a["role"] == "doctor"})
+    from app.vidimering.service import unit_list_condition
     conds = []
     if me:
         conds.append(func.lower(JournalTask.owner_user_guid) == me)
-    if doctor_units:
-        conds.append(func.lower(JournalTask.unit_guid).in_(doctor_units))
+    on_my_units = unit_list_condition(blob)
+    if on_my_units is not None:
+        conds.append(on_my_units)
     if not conds:
         return
     tasks = (JournalTask.query
